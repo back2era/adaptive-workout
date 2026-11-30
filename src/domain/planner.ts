@@ -236,81 +236,92 @@ function targetSets(muscle: MuscleId, profile: TrainingProfile, tier: Tier, rule
 type SplitKind = 'twoSplit' | 'threeSplit' | 'fourSplit' | 'fiveSplit';
 
 type SlotMatcher = (exercise: Exercise) => boolean;
+type SlotSpec = SlotMatcher | SlotMatcher[];
 
 interface SplitDayTemplate {
   kind: TrainingDayKind;
-  slots: SlotMatcher[];
+  slots: SlotSpec[];
 }
 
 function getSplitTemplates(split: SplitKind, includeCore: boolean): SplitDayTemplate[] {
-  const flatChest: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'compound' && !e.id.includes('incline-press');
-  const inclineOrChest: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'compound';
+  const flatChest: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'compound' && !e.id.includes('incline');
+  const inclineChest: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'compound' && e.id.includes('incline');
+  const machineChest: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'compound' && e.equipment.includes('chestPress');
   const chestIso: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'isolation';
-  const anyChest: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest';
+  const pushupFallback: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.equipment.length === 0;
 
-  const rowPull: SlotMatcher = (e) => e.pattern === 'pull' && !e.id.includes('pulldown');
+  const freeRow: SlotMatcher = (e) => e.pattern === 'pull' && !e.id.includes('pulldown') && !e.id.includes('seated-row');
   const verticalPull: SlotMatcher = (e) => e.pattern === 'pull' && e.id.includes('pulldown');
+  const seatedRow: SlotMatcher = (e) => e.pattern === 'pull' && e.id.includes('seated-row');
   const anyPull: SlotMatcher = (e) => e.pattern === 'pull';
 
-  const ohp: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'shoulders';
-  const lateralOrRear: SlotMatcher = (e) => e.pattern === 'shoulders';
+  const ohp: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'shoulders' && !e.id.includes('seated');
+  const seatedOhp: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'shoulders' && e.id.includes('seated');
+  const anyOhp: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'shoulders';
   const lateralOnly: SlotMatcher = (e) => e.pattern === 'shoulders' && e.id.includes('lateral');
   const rearDeltOnly: SlotMatcher = (e) => e.pattern === 'shoulders' && (e.id.includes('rear') || e.id.includes('face-pull'));
 
   const biceps: SlotMatcher = (e) => e.pattern === 'arms' && e.volumeMuscle === 'biceps';
   const triceps: SlotMatcher = (e) => e.pattern === 'arms' && e.volumeMuscle === 'triceps';
 
-  const squat: SlotMatcher = (e) => e.pattern === 'squat';
+  const primarySquat: SlotMatcher = (e) => e.pattern === 'squat' && !e.unilateral && !e.equipment.includes('legPress');
+  const secondaryLegQuad: SlotMatcher = (e) => e.pattern === 'squat' && (e.unilateral || e.equipment.includes('legPress'));
+  const anySquat: SlotMatcher = (e) => e.pattern === 'squat';
   const hinge: SlotMatcher = (e) => e.pattern === 'hinge' && e.volumeMuscle === 'hamstrings';
-  const gluteOrHinge: SlotMatcher = (e) => e.pattern === 'hinge';
+  const gluteHip: SlotMatcher = (e) => e.pattern === 'hinge' && e.volumeMuscle === 'glutes';
   const legCurl: SlotMatcher = (e) => e.pattern === 'kneeFlexion';
   const calf: SlotMatcher = (e) => e.pattern === 'calf';
   const coreSlot: SlotMatcher = (e) => e.pattern === 'core';
 
   if (split === 'twoSplit') {
     return [
-      { kind: 'upper', slots: [flatChest, rowPull, ohp, verticalPull, triceps, biceps] },
-      { kind: 'lower', slots: includeCore ? [squat, hinge, squat, legCurl, calf, coreSlot] : [squat, hinge, squat, gluteOrHinge, legCurl, calf] },
+      { kind: 'upper', slots: [flatChest, [freeRow, anyPull], anyOhp, [verticalPull, seatedRow, anyPull], triceps, biceps] },
+      {
+        kind: 'lower',
+        slots: includeCore
+          ? [[primarySquat, anySquat], hinge, [secondaryLegQuad, gluteHip], legCurl, coreSlot, calf]
+          : [[primarySquat, anySquat], hinge, [secondaryLegQuad, gluteHip], legCurl, calf],
+      },
     ];
   }
   if (split === 'threeSplit') {
-    // 经典三分化：胸（+三头）/ 背（+二头后束）/ 腿（+肩）
+    // 经典三分化：胸（平板+上斜+夹胸+三头）/ 背（自由划船+下拉+坐姿划船+后束+二头）/ 腿（深蹲+硬拉+单腿/腿举+肩+提踵）
     return [
-      { kind: 'chestTriceps', slots: [flatChest, inclineOrChest, chestIso, anyChest, triceps, triceps] },
-      { kind: 'backBiceps', slots: [rowPull, verticalPull, rowPull, rearDeltOnly, biceps, biceps] },
+      { kind: 'chestTriceps', slots: [flatChest, [inclineChest, machineChest], [chestIso, machineChest, pushupFallback], triceps, triceps] },
+      { kind: 'backBiceps', slots: [[freeRow, anyPull], [verticalPull, anyPull], [seatedRow, anyPull], rearDeltOnly, biceps, biceps] },
       {
         kind: 'legsShoulders',
         slots: includeCore
-          ? [squat, hinge, ohp, lateralOnly, calf, coreSlot]
-          : [squat, hinge, ohp, squat, lateralOnly, calf],
+          ? [[primarySquat, anySquat], hinge, anyOhp, [secondaryLegQuad, legCurl], coreSlot, lateralOnly]
+          : [[primarySquat, anySquat], hinge, anyOhp, [secondaryLegQuad, legCurl], lateralOnly, calf],
       },
     ];
   }
   if (split === 'fourSplit') {
     // 四分化：胸 / 背 / 肩臂 / 腿
     return [
-      { kind: 'chest', slots: [flatChest, inclineOrChest, inclineOrChest, chestIso] },
-      { kind: 'back', slots: [rowPull, verticalPull, rowPull, anyPull, rearDeltOnly] },
-      { kind: 'shouldersArms', slots: [ohp, lateralOnly, rearDeltOnly, biceps, triceps, biceps] },
+      { kind: 'chest', slots: [flatChest, inclineChest, [machineChest, pushupFallback], chestIso] },
+      { kind: 'back', slots: [[freeRow, anyPull], verticalPull, [seatedRow, anyPull], rearDeltOnly] },
+      { kind: 'shouldersArms', slots: [anyOhp, lateralOnly, rearDeltOnly, biceps, triceps, biceps] },
       {
         kind: 'legs',
         slots: includeCore
-          ? [squat, hinge, gluteOrHinge, legCurl, calf, coreSlot]
-          : [squat, hinge, squat, legCurl, calf],
+          ? [[primarySquat, anySquat], hinge, [secondaryLegQuad, gluteHip], legCurl, coreSlot, calf]
+          : [[primarySquat, anySquat], hinge, [secondaryLegQuad, gluteHip], legCurl, calf],
       },
     ];
   }
   // fiveSplit：胸 / 背 / 肩 / 手臂 / 腿
   return [
-    { kind: 'chest', slots: [flatChest, inclineOrChest, inclineOrChest, chestIso] },
-    { kind: 'back', slots: [rowPull, verticalPull, rowPull, anyPull, rearDeltOnly] },
-    { kind: 'shoulders', slots: [ohp, ohp, lateralOnly, lateralOnly, rearDeltOnly] },
+    { kind: 'chest', slots: [flatChest, inclineChest, [machineChest, pushupFallback], chestIso] },
+    { kind: 'back', slots: [[freeRow, anyPull], verticalPull, [seatedRow, anyPull], anyPull, rearDeltOnly] },
+    { kind: 'shoulders', slots: [[ohp, anyOhp], seatedOhp, lateralOnly, lateralOnly, rearDeltOnly] },
     { kind: 'arms', slots: [biceps, triceps, biceps, triceps, biceps] },
     {
       kind: 'legs',
       slots: includeCore
-        ? [squat, hinge, gluteOrHinge, legCurl, calf, coreSlot]
-        : [squat, hinge, squat, legCurl, calf],
+        ? [[primarySquat, anySquat], hinge, [secondaryLegQuad, gluteHip], legCurl, coreSlot, calf]
+        : [[primarySquat, anySquat], hinge, [secondaryLegQuad, gluteHip], legCurl, calf],
     },
   ];
 }
@@ -353,11 +364,17 @@ function buildSplitCycle(
 
   for (const template of templates) {
     const chosen: Exercise[] = [];
-    for (const matcher of template.slots) {
+    for (const slot of template.slots) {
       if (chosen.length >= maxExercises) break;
-      const pick = candidates.find((ex) => matcher(ex) && !chosen.some((c) => c.id === ex.id));
+      const matchers = Array.isArray(slot) ? slot : [slot];
+      let pick: Exercise | undefined;
+      for (const matcher of matchers) {
+        pick = candidates.find((ex) => matcher(ex) && !chosen.some((c) => c.id === ex.id));
+        if (pick) break;
+      }
       if (!pick) continue;
-      const testItems: WorkingExercise[] = [...chosen, pick].map((ex, idx) => ({
+      const orderedPreview = [...chosen, pick].sort((a, b) => Number(b.kind === 'compound') - Number(a.kind === 'compound'));
+      const testItems: WorkingExercise[] = orderedPreview.map((ex, idx) => ({
         exercise: ex,
         prescription: prescribe(ex, defaultSets, idx === 0 && ex.kind === 'compound' && profile.goal === 'strength', tier, profile, evaluationDay, rules),
       }));
@@ -368,7 +385,8 @@ function buildSplitCycle(
 
     if (chosen.length === 0) return undefined;
 
-    const items: WorkingExercise[] = chosen.map((ex, idx) => ({
+    const orderedChosen = [...chosen].sort((a, b) => Number(b.kind === 'compound') - Number(a.kind === 'compound'));
+    const items: WorkingExercise[] = orderedChosen.map((ex, idx) => ({
       exercise: ex,
       prescription: prescribe(ex, defaultSets, idx === 0 && ex.kind === 'compound' && profile.goal === 'strength', tier, profile, evaluationDay, rules),
     }));

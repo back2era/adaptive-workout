@@ -58,6 +58,22 @@ describe('split cycle and progression engine', () => {
     if (five.status !== 'blocked') expect(five.plan.cycle?.map((c) => c.kind)).toEqual(['chest', 'back', 'shoulders', 'arms', 'legs']);
   });
 
+  test('avoids duplicating flat bench presses and places all compounds before isolations on chest day', () => {
+    const result = generatePlan({ profile: baseProfile, asOfDate: '2026-11-30' }, catalog);
+    expect(result.status).toBe('ready');
+    if (result.status === 'blocked') return;
+    const chestDay = result.plan.cycle?.find((c) => c.kind === 'chestTriceps');
+    expect(chestDay).toBeDefined();
+    const ids = chestDay!.exercises.map((e) => e.exerciseId);
+    expect(ids).toContain('barbell-bench-press');
+    expect(ids).toContain('dumbbell-incline-press');
+    expect(ids).not.toContain('dumbbell-bench-press');
+    const kinds = ids.map((id) => catalog.exercises.find((e) => e.id === id)!.kind);
+    const firstIso = kinds.indexOf('isolation');
+    const lastCompound = kinds.lastIndexOf('compound');
+    if (firstIso !== -1) expect(lastCompound).toBeLessThan(firstIso);
+  });
+
   test('prioritizes barbell bench press, back squat, RDL, and barbell row for a 4-month gym lifter', () => {
     const result = generatePlan({ profile: baseProfile, asOfDate: '2026-11-30' }, catalog);
     expect(result.status).toBe('ready');
