@@ -1,11 +1,11 @@
 import { defaultRules, type TrainingRules } from './rules';
 import type {
-  Benchmark, Exercise, ExerciseCatalog, ExercisePrescription, MuscleId, PatternId,
-  PlanDay, PlanDraft, PlanInput, PlanReason, PlanResult, TrainingProfile, Weekday,
+  Benchmark, DayKind, Exercise, ExerciseCatalog, ExercisePrescription, MuscleId, PatternId,
+  PlanDay, PlanDraft, PlanInput, PlanReason, PlanResult, SplitCycleDay, TrainingProfile, Weekday,
 } from './types';
 
 type Tier = PlanDraft['tier'];
-type TrainingDayKind = Exclude<PlanDay['kind'], 'rest'>;
+type TrainingDayKind = Exclude<DayKind, 'rest'>;
 type WorkingExercise = { exercise: Exercise; prescription: ExercisePrescription };
 type WorkingDay = { weekday: Weekday; kind: TrainingDayKind; items: WorkingExercise[] };
 
@@ -65,7 +65,7 @@ function inputIssue(profile: TrainingProfile, evaluationDay: number, rules: Trai
   else if (!integerWithin(profile.minutes, rules.minimumMinutes, rules.maximumMinutes)) field = 'minutes';
   else if (!isListOf(profile.equipment, equipment)) field = 'equipment';
   else if (profile.experience !== undefined && !isOneOf(profile.experience, ['beginner', 'intermediate', 'advanced'])) field = 'experience';
-  else if (profile.splitPreference !== undefined && !isOneOf(profile.splitPreference, ['auto', 'full', 'upperLower', 'ppl'])) field = 'splitPreference';
+  else if (profile.splitPreference !== undefined && !isOneOf(profile.splitPreference, ['auto', 'twoSplit', 'threeSplit', 'fourSplit', 'fiveSplit', 'full', 'upperLower', 'ppl'])) field = 'splitPreference';
   else if (profile.trainingMonths !== null && !integerWithin(profile.trainingMonths, 0, Number.MAX_SAFE_INTEGER)) field = 'trainingMonths';
   else if (profile.consistentWeeks !== null && !integerWithin(profile.consistentWeeks, 0, Number.MAX_SAFE_INTEGER)) field = 'consistentWeeks';
   else if (!isOneOf(profile.technique, ['independent', 'learning', 'unknown'])) field = 'technique';
@@ -123,59 +123,6 @@ function assess(profile: TrainingProfile, rules: TrainingRules): Tier {
     : 'conservative';
 }
 
-function dayKindSequence(split: PlanDraft['split'], count: number): TrainingDayKind[] {
-  if (split === 'full') return Array.from({ length: count }, () => 'full');
-  if (split === 'upperLower') {
-    return Array.from({ length: count }, (_, i) => (i % 2 === 0 ? 'upper' : 'lower'));
-  }
-  // Push / Pull / Legs (and PPL + Upper/Lower for 4–5 days)
-  const pplCycle: TrainingDayKind[] = ['push', 'pull', 'legs', 'upper', 'lower'];
-  return pplCycle.slice(0, count);
-}
-
-function chooseDays(available: Weekday[], count: number, split: PlanDraft['split'], rules: TrainingRules) {
-  let selected: Weekday[] | undefined;
-  let selectedGaps: number[] | undefined;
-  const sequence = dayKindSequence(split, count);
-
-  function check(days: Weekday[]) {
-    const cycleLength = rules.weekdays.length;
-    const byType = new Map<TrainingDayKind, Weekday[]>();
-    days.forEach((day, idx) => {
-      const kind = sequence[idx];
-      const bucket = byType.get(kind) ?? [];
-      bucket.push(day);
-      byType.set(kind, bucket);
-    });
-
-    const gaps = [...byType.values()].flatMap((group) =>
-      group.map((day, index) => (group[index + 1] ?? group[0] + cycleLength) - day),
-    ).sort((left, right) => left - right);
-
-    if (gaps[0] < rules.minimumSameTypeDayGap) return;
-    // When using 4–5 day PPL+UL, ensure consecutive push/pull/upper or legs/lower aren't identical stress back-to-back if avoidable
-    const firstDifference = selectedGaps?.findIndex((gap, index) => gap !== gaps[index]) ?? -1;
-    if (!selectedGaps || (firstDifference !== -1 && gaps[firstDifference] > selectedGaps[firstDifference])) {
-      selected = days;
-      selectedGaps = gaps;
-    }
-  }
-
-  function enumerate(start: number, days: Weekday[]) {
-    const needed = count - days.length;
-    if (needed === 0) {
-      check(days);
-      return;
-    }
-    for (let index = start; index <= available.length - needed; index += 1) {
-      enumerate(index + 1, [...days, available[index]]);
-    }
-  }
-
-  enumerate(0, []);
-  return selected;
-}
-
 function scoreExercise(exercise: Exercise, profile: TrainingProfile, tier: Tier, familiar: Set<string>) {
   let score = 0;
   if (familiar.has(exercise.id)) score += 200;
@@ -199,7 +146,6 @@ function scoreExercise(exercise: Exercise, profile: TrainingProfile, tier: Tier,
     if (exercise.difficulty === 2) score += 15;
     if (exercise.difficulty === 3 && profile.experience === 'advanced') score += 18;
   } else {
-    // True beginner: prioritize supported machines & stable dumbbells over heavy spinal-loaded barbells
     if (exercise.kind === 'compound') {
       if (hasMachine) score += 90;
       else if (hasFreeWeight) score += 78;
@@ -278,46 +224,252 @@ function lower(exercise: Exercise) {
   return isOneOf(exercise.pattern, ['squat', 'hinge', 'calf', 'core', 'kneeFlexion']);
 }
 
-function fitsDayKind(exercise: Exercise, kind: TrainingDayKind) {
-  if (kind === 'full') return true;
-  if (kind === 'upper') return !lower(exercise);
-  if (kind === 'lower') return lower(exercise);
-  if (kind === 'push') return exercise.pattern === 'push' || exercise.pattern === 'shoulders' || exercise.volumeMuscle === 'triceps';
-  if (kind === 'pull') return exercise.pattern === 'pull' || exercise.volumeMuscle === 'biceps';
-  // legs
-  return lower(exercise);
-}
-
 function targetSets(muscle: MuscleId, profile: TrainingProfile, tier: Tier, rules: TrainingRules) {
   const tierRules = rules.tiers[tier];
   const bonus = profile.priorityMuscles.includes(muscle) ? rules.priorityBonusSets : 0;
   return Math.min(tierRules.targetSets + bonus, tierRules.weeklySetLimit);
 }
 
+// =====================================================================
+// New Split-Cycle Engine (twoSplit, threeSplit, fourSplit, fiveSplit)
+// =====================================================================
+type SplitKind = 'twoSplit' | 'threeSplit' | 'fourSplit' | 'fiveSplit';
+
+type SlotMatcher = (exercise: Exercise) => boolean;
+
+interface SplitDayTemplate {
+  kind: TrainingDayKind;
+  slots: SlotMatcher[];
+}
+
+function getSplitTemplates(split: SplitKind, includeCore: boolean): SplitDayTemplate[] {
+  const flatChest: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'compound' && !e.id.includes('incline-press');
+  const inclineOrChest: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'compound';
+  const chestIso: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'isolation';
+  const anyChest: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest';
+
+  const rowPull: SlotMatcher = (e) => e.pattern === 'pull' && !e.id.includes('pulldown');
+  const verticalPull: SlotMatcher = (e) => e.pattern === 'pull' && e.id.includes('pulldown');
+  const anyPull: SlotMatcher = (e) => e.pattern === 'pull';
+
+  const ohp: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'shoulders';
+  const lateralOrRear: SlotMatcher = (e) => e.pattern === 'shoulders';
+  const lateralOnly: SlotMatcher = (e) => e.pattern === 'shoulders' && e.id.includes('lateral');
+  const rearDeltOnly: SlotMatcher = (e) => e.pattern === 'shoulders' && (e.id.includes('rear') || e.id.includes('face-pull'));
+
+  const biceps: SlotMatcher = (e) => e.pattern === 'arms' && e.volumeMuscle === 'biceps';
+  const triceps: SlotMatcher = (e) => e.pattern === 'arms' && e.volumeMuscle === 'triceps';
+
+  const squat: SlotMatcher = (e) => e.pattern === 'squat';
+  const hinge: SlotMatcher = (e) => e.pattern === 'hinge' && e.volumeMuscle === 'hamstrings';
+  const gluteOrHinge: SlotMatcher = (e) => e.pattern === 'hinge';
+  const legCurl: SlotMatcher = (e) => e.pattern === 'kneeFlexion';
+  const calf: SlotMatcher = (e) => e.pattern === 'calf';
+  const coreSlot: SlotMatcher = (e) => e.pattern === 'core';
+
+  if (split === 'twoSplit') {
+    return [
+      { kind: 'upper', slots: [flatChest, rowPull, ohp, verticalPull, triceps, biceps] },
+      { kind: 'lower', slots: includeCore ? [squat, hinge, squat, legCurl, calf, coreSlot] : [squat, hinge, squat, gluteOrHinge, legCurl, calf] },
+    ];
+  }
+  if (split === 'threeSplit') {
+    // 经典三分化：胸（+三头）/ 背（+二头后束）/ 腿（+肩）
+    return [
+      { kind: 'chestTriceps', slots: [flatChest, inclineOrChest, chestIso, anyChest, triceps, triceps] },
+      { kind: 'backBiceps', slots: [rowPull, verticalPull, rowPull, rearDeltOnly, biceps, biceps] },
+      {
+        kind: 'legsShoulders',
+        slots: includeCore
+          ? [squat, hinge, ohp, lateralOnly, calf, coreSlot]
+          : [squat, hinge, ohp, squat, lateralOnly, calf],
+      },
+    ];
+  }
+  if (split === 'fourSplit') {
+    // 四分化：胸 / 背 / 肩臂 / 腿
+    return [
+      { kind: 'chest', slots: [flatChest, inclineOrChest, inclineOrChest, chestIso] },
+      { kind: 'back', slots: [rowPull, verticalPull, rowPull, anyPull, rearDeltOnly] },
+      { kind: 'shouldersArms', slots: [ohp, lateralOnly, rearDeltOnly, biceps, triceps, biceps] },
+      {
+        kind: 'legs',
+        slots: includeCore
+          ? [squat, hinge, gluteOrHinge, legCurl, calf, coreSlot]
+          : [squat, hinge, squat, legCurl, calf],
+      },
+    ];
+  }
+  // fiveSplit：胸 / 背 / 肩 / 手臂 / 腿
+  return [
+    { kind: 'chest', slots: [flatChest, inclineOrChest, inclineOrChest, chestIso] },
+    { kind: 'back', slots: [rowPull, verticalPull, rowPull, anyPull, rearDeltOnly] },
+    { kind: 'shoulders', slots: [ohp, ohp, lateralOnly, lateralOnly, rearDeltOnly] },
+    { kind: 'arms', slots: [biceps, triceps, biceps, triceps, biceps] },
+    {
+      kind: 'legs',
+      slots: includeCore
+        ? [squat, hinge, gluteOrHinge, legCurl, calf, coreSlot]
+        : [squat, hinge, squat, legCurl, calf],
+    },
+  ];
+}
+
+function resolveSmartSplit(profile: TrainingProfile, candidates: Exercise[], tier: Tier): SplitKind | 'legacy' {
+  const pref = profile.splitPreference;
+  if (pref === 'twoSplit' || pref === 'threeSplit' || pref === 'fourSplit' || pref === 'fiveSplit') {
+    return pref;
+  }
+  if (pref === 'full' || pref === 'upperLower' || pref === 'ppl' || profile.experience === undefined) {
+    return 'legacy';
+  }
+  // Smart data-backed recommendation based on experience & available equipment
+  const hasPullEquipment = candidates.some((e) => e.pattern === 'pull');
+  if (profile.experience === 'beginner' || tier === 'conservative') {
+    return hasPullEquipment ? 'twoSplit' : 'legacy';
+  }
+  if (profile.experience === 'advanced') {
+    return 'fourSplit';
+  }
+  // Intermediate (3–12 mo, e.g., 4 months): 3-Split Chest / Back / Legs is the most effective crowd-proven baseline
+  return 'threeSplit';
+}
+
+function buildSplitCycle(
+  split: SplitKind,
+  candidates: Exercise[],
+  profile: TrainingProfile,
+  tier: Tier,
+  evaluationDay: number,
+  rules: TrainingRules,
+): { cycle: SplitCycleDay[]; week: WorkingDay[] } | undefined {
+  const includeCore = profile.priorityMuscles.includes('core');
+  const templates = getSplitTemplates(split, includeCore);
+  const timeLimit = profile.minutes * 60;
+  const maxExercises = profile.minutes >= 60 ? 6 : profile.minutes >= 45 ? 5 : 4;
+  const defaultSets = tier === 'standard' ? 3 : 2;
+
+  const builtDays: { kind: TrainingDayKind; items: WorkingExercise[] }[] = [];
+
+  for (const template of templates) {
+    const chosen: Exercise[] = [];
+    for (const matcher of template.slots) {
+      if (chosen.length >= maxExercises) break;
+      const pick = candidates.find((ex) => matcher(ex) && !chosen.some((c) => c.id === ex.id));
+      if (!pick) continue;
+      const testItems: WorkingExercise[] = [...chosen, pick].map((ex, idx) => ({
+        exercise: ex,
+        prescription: prescribe(ex, defaultSets, idx === 0 && ex.kind === 'compound' && profile.goal === 'strength', tier, profile, evaluationDay, rules),
+      }));
+      if (estimateSeconds(testItems, rules) <= timeLimit || chosen.length < 2) {
+        chosen.push(pick);
+      }
+    }
+
+    if (chosen.length === 0) return undefined;
+
+    const items: WorkingExercise[] = chosen.map((ex, idx) => ({
+      exercise: ex,
+      prescription: prescribe(ex, defaultSets, idx === 0 && ex.kind === 'compound' && profile.goal === 'strength', tier, profile, evaluationDay, rules),
+    }));
+
+    // Scale up compound sets to 4 if user has plenty of time or prioritized muscle
+    for (const item of items) {
+      if (item.prescription.sets >= 4) continue;
+      const isMainOrPriority = item === items[0] || profile.priorityMuscles.includes(item.exercise.volumeMuscle);
+      if (!isMainOrPriority) continue;
+      item.prescription.sets += 1;
+      if (estimateSeconds(items, rules) > timeLimit) {
+        item.prescription.sets -= 1;
+      }
+    }
+
+    // Scale down sets cleanly if even minimal items exceed tight 25-min sessions
+    while (items.some((i) => i.prescription.sets > 2) && estimateSeconds(items, rules) > timeLimit) {
+      const target = [...items].reverse().find((i) => i.prescription.sets > 2);
+      if (!target) break;
+      target.prescription.sets -= 1;
+    }
+
+    builtDays.push({ kind: template.kind, items });
+  }
+
+  // Distribute cycle days across 7 weekdays cleanly for compatibility with PlanDay[]
+  const cycleDayMap: Record<number, Weekday[]> = {
+    2: [1, 4],
+    3: [1, 3, 5],
+    4: [1, 2, 4, 5],
+    5: [1, 2, 3, 5, 6],
+  };
+  const assignedWeekdays = cycleDayMap[builtDays.length] ?? [1, 3, 5];
+
+  const week: WorkingDay[] = builtDays.map((day, idx) => ({
+    weekday: assignedWeekdays[idx] ?? ((idx + 1) as Weekday),
+    kind: day.kind,
+    items: day.items,
+  }));
+
+  const cycle: SplitCycleDay[] = builtDays.map((day, idx) => {
+    const mockWorkingDay: WorkingDay = { weekday: (idx + 1) as Weekday, kind: day.kind, items: day.items };
+    const { estimatedSeconds, exercises } = withSubstitutes(mockWorkingDay, candidates, profile, tier, evaluationDay, rules);
+    return {
+      dayNumber: idx + 1,
+      kind: day.kind,
+      estimatedSeconds,
+      exercises,
+    };
+  });
+
+  return { cycle, week };
+}
+
+// =====================================================================
+// Legacy / Compatibility Weekly Scheduler (for unit tests & Full Body)
+// =====================================================================
+function chooseDays(available: Weekday[], count: number, split: 'full' | 'upperLower' | 'ppl', rules: TrainingRules) {
+  let selected: Weekday[] | undefined;
+  let selectedGaps: number[] | undefined;
+
+  function check(days: Weekday[]) {
+    const cycleLength = rules.weekdays.length;
+    const groups = split === 'full' ? [days] : [days.filter((_, index) => index % 2 === 0), days.filter((_, index) => index % 2 === 1)];
+    const gaps = groups.flatMap((group) => group.map((day, index) => (
+      (group[index + 1] ?? group[0] + cycleLength) - day
+    ))).sort((left, right) => left - right);
+    if (gaps[0] < rules.minimumSameTypeDayGap) return;
+    const firstDifference = selectedGaps?.findIndex((gap, index) => gap !== gaps[index]) ?? -1;
+    if (!selectedGaps || (firstDifference !== -1 && gaps[firstDifference] > selectedGaps[firstDifference])) {
+      selected = days;
+      selectedGaps = gaps;
+    }
+  }
+
+  function enumerate(start: number, days: Weekday[]) {
+    const needed = count - days.length;
+    if (needed === 0) {
+      check(days);
+      return;
+    }
+    for (let index = start; index <= available.length - needed; index += 1) {
+      enumerate(index + 1, [...days, available[index]]);
+    }
+  }
+
+  enumerate(0, []);
+  return selected;
+}
+
 function selectCore(kind: TrainingDayKind, index: number, candidates: Exercise[], currentSets: Map<MuscleId, number>,
   profile: TrainingProfile, makeItems: (exercises: Exercise[]) => WorkingExercise[], limit: number, rules: TrainingRules) {
   const firstLower = index % 2 === 0 ? 'squat' : 'hinge';
   const secondLower = firstLower === 'squat' ? 'hinge' : 'squat';
-  const orderedPatterns: PatternId[] =
-    kind === 'upper' ? ['push', 'pull'] :
-    kind === 'lower' || kind === 'legs' ? [firstLower, secondLower] :
-    kind === 'push' ? ['push', 'push'] :
-    kind === 'pull' ? ['pull', 'pull'] :
+  const orderedPatterns: PatternId[] = kind === 'upper' ? ['push', 'pull'] :
+    kind === 'lower' ? [firstLower, secondLower] :
     [firstLower, 'push', 'pull', secondLower];
-
-  const slots = orderedPatterns.map((pattern, slotIdx) => {
-    const pool = candidates.filter((exercise) => exercise.pattern === pattern && fitsDayKind(exercise, kind));
+  const slots = orderedPatterns.map((pattern) => {
+    const pool = candidates.filter((exercise) => exercise.pattern === pattern);
     if (pattern === 'push') {
-      const preferShoulders = (kind === 'push' && slotIdx === 1) || (kind === 'full' && index % 2 === 1);
-      if (preferShoulders) {
-        return pool.filter((e) => e.volumeMuscle === 'shoulders').concat(pool.filter((e) => e.volumeMuscle !== 'shoulders'));
-      }
       return pool.filter((e) => e.volumeMuscle === 'chest').concat(pool.filter((e) => e.volumeMuscle !== 'chest'));
-    }
-    if (pattern === 'pull' && kind === 'pull' && slotIdx === 1) {
-      const verticalFirst = pool.filter((e) => e.id.includes('pulldown') || e.id.includes('pull-up'));
-      const rest = pool.filter((e) => !e.id.includes('pulldown') && !e.id.includes('pull-up'));
-      return verticalFirst.concat(rest);
     }
     return pool;
   });
@@ -328,17 +480,10 @@ function selectCore(kind: TrainingDayKind, index: number, candidates: Exercise[]
     if (chosen.length + slots.length - slotIndex <= best.length) return;
     if (slotIndex === slots.length) {
       const lowerCount = chosen.filter(lower).length;
-      if (kind === 'full' ? lowerCount > 0 && lowerCount < chosen.length : chosen.length >= 1) {
-        if (kind === 'upper' || kind === 'lower' || kind === 'legs') {
-          if (chosen.length === slots.length) best = chosen;
-        } else {
-          best = chosen;
-        }
-      }
+      if (kind === 'full' ? lowerCount > 0 && lowerCount < chosen.length : chosen.length === slots.length) best = chosen;
       return;
     }
     for (const exercise of slots[slotIndex]) {
-      if (chosen.some((item) => item.id === exercise.id)) continue;
       const used = (currentSets.get(exercise.volumeMuscle) ?? 0) + chosen.filter((item) => item.volumeMuscle === exercise.volumeMuscle).length;
       if (used >= limit) continue;
       const next = [...chosen, exercise];
@@ -351,14 +496,13 @@ function selectCore(kind: TrainingDayKind, index: number, candidates: Exercise[]
   return best;
 }
 
-function buildWeek(dateList: Weekday[], split: PlanDraft['split'], candidates: Exercise[], profile: TrainingProfile,
+function buildWeek(dateList: Weekday[], split: 'full' | 'upperLower', candidates: Exercise[], profile: TrainingProfile,
   tier: Tier, evaluationDay: number, rules: TrainingRules) {
   const { exerciseCountLimit, weeklySetLimit } = rules.tiers[tier];
   const timeLimit = profile.minutes * 60;
   const currentSets = new Map<MuscleId, number>();
   const days: WorkingDay[] = [];
   const addSets = (muscle: MuscleId, sets: number) => currentSets.set(muscle, (currentSets.get(muscle) ?? 0) + sets);
-  const sequence = dayKindSequence(split, dateList.length);
 
   function makeItems(exercises: Exercise[]): WorkingExercise[] {
     const ordered = [...exercises].sort((left, right) => Number(right.kind === 'compound') - Number(left.kind === 'compound'));
@@ -369,7 +513,7 @@ function buildWeek(dateList: Weekday[], split: PlanDraft['split'], candidates: E
   }
 
   for (const [index, weekday] of dateList.entries()) {
-    const kind = sequence[index];
+    const kind = split === 'full' ? 'full' : index % 2 === 0 ? 'upper' : 'lower';
     const chosen = selectCore(kind, split === 'full' ? index : Math.floor(index / 2), candidates, currentSets, profile, makeItems, weeklySetLimit, rules);
     if (!chosen.length) return undefined;
     chosen.forEach((exercise) => addSets(exercise.volumeMuscle, 1));
@@ -378,25 +522,9 @@ function buildWeek(dateList: Weekday[], split: PlanDraft['split'], candidates: E
 
   for (const day of days) {
     const chosen = day.items.map((item) => item.exercise);
-    const secondaryCompounds = candidates.filter((exercise) =>
-      exercise.kind === 'compound' &&
-      fitsDayKind(exercise, day.kind) &&
-      !chosen.some((item) => item.id === exercise.id) &&
-      !chosen.some((item) => item.volumeMuscle === exercise.volumeMuscle),
-    );
-    for (const exercise of secondaryCompounds) {
-      if (chosen.length >= exerciseCountLimit) break;
-      if ((currentSets.get(exercise.volumeMuscle) ?? 0) >= targetSets(exercise.volumeMuscle, profile, tier, rules)) continue;
-      if (estimateSeconds(makeItems([...chosen, exercise]), rules) > timeLimit) continue;
-      chosen.push(exercise);
-      addSets(exercise.volumeMuscle, 1);
-    }
-
-    const accessory = candidates.filter((exercise) =>
-      !rules.basePatterns.includes(exercise.pattern) &&
-      fitsDayKind(exercise, day.kind) &&
-      !chosen.some((item) => item.id === exercise.id),
-    );
+    const accessory = candidates.filter((exercise) => !rules.basePatterns.includes(exercise.pattern) &&
+      (exercise.pattern !== 'core' || profile.priorityMuscles.includes('core')) &&
+      (day.kind === 'full' || lower(exercise) === (day.kind === 'lower')));
     accessory.sort((left, right) => Number(profile.priorityMuscles.includes(right.volumeMuscle)) -
       Number(profile.priorityMuscles.includes(left.volumeMuscle)) ||
       (currentSets.get(left.volumeMuscle) ?? 0) - (currentSets.get(right.volumeMuscle) ?? 0));
@@ -485,37 +613,63 @@ export function generatePlan(input: PlanInput, catalog: ExerciseCatalog, rules: 
   const profile = normalizeProfile(input.profile);
   const tier = assess(profile, rules);
   const candidates = availableExercises(profile, catalog.exercises, tier, evaluationDay, rules);
-  const available = Math.min(profile.maxDays, profile.days.length);
-  const pref = profile.splitPreference ?? 'auto';
-  let split: PlanDraft['split'] = 'full';
-  let week: WorkingDay[] | undefined;
 
-  // 1. PPL / PPLUL when explicitly chosen (3-5 days) or auto with 5 days & standard tier
-  if ((pref === 'ppl' && available >= rules.pplMinDays) || (pref === 'auto' && tier === 'standard' && available >= 5)) {
-    const targetPplDays = Math.min(available, rules.pplMaxDays);
-    for (let count = targetPplDays; !week && count >= rules.pplMinDays; count -= 1) {
-      const dates = chooseDays(profile.days, count, 'ppl', rules);
-      if (dates) week = buildWeek(dates, 'ppl', candidates, profile, tier, evaluationDay, rules);
-      if (week) split = 'ppl';
-    }
+  // Use modern 2/3/4/5-way split cycle when applicable
+  const smartSplit = resolveSmartSplit(profile, candidates, tier);
+  if (smartSplit !== 'legacy') {
+    const built = buildSplitCycle(smartSplit, candidates, profile, tier, evaluationDay, rules);
+    if (!built) return { status: 'blocked', reasons: [{ code: 'noFeasiblePlan' }] };
+    const { cycle, week } = built;
+    const volume = volumeFor(week);
+    const byWeekday = new Map(week.map((day) => [day.weekday, day]));
+    const days = rules.weekdays.map((weekday): PlanDay => {
+      const day = byWeekday.get(weekday);
+      return day ? { weekday, kind: day.kind, ...withSubstitutes(day, candidates, profile, tier, evaluationDay, rules) } :
+        { weekday, kind: 'rest', estimatedSeconds: 0, exercises: [] };
+    });
+
+    const reasons: PlanReason[] = [
+      { code: tier },
+      { code: smartSplit },
+      { code: goalReason[profile.goal] },
+    ];
+    const usedPatterns = new Set(week.flatMap((day) => day.items.map((item) => item.exercise.pattern)));
+    const gaps = rules.basePatterns.filter((pattern) => !usedPatterns.has(pattern));
+    gaps.forEach((pattern) => reasons.push({ code: 'coverageGap', params: { pattern } }));
+
+    return {
+      status: gaps.length > 0 ? 'limited' : 'ready',
+      plan: {
+        algorithmVersion: rules.version,
+        catalogVersion: catalog.version,
+        asOfDate: input.asOfDate,
+        profile,
+        tier,
+        split: smartSplit,
+        days,
+        cycle,
+        volume,
+        reasons,
+        gaps,
+      },
+    };
   }
 
-  // 2. Upper/Lower when chosen or auto with 4+ days & standard tier
-  if (!week && (pref === 'upperLower' || pref === 'auto') && tier === 'standard' && available >= rules.upperLowerDays) {
+  const available = Math.min(profile.maxDays, profile.days.length);
+  let split: 'full' | 'upperLower' = 'full';
+  let week: WorkingDay[] | undefined;
+  if (tier === 'standard' && available >= rules.upperLowerDays) {
     const dates = chooseDays(profile.days, rules.upperLowerDays, 'upperLower', rules);
     if (dates) week = buildWeek(dates, 'upperLower', candidates, profile, tier, evaluationDay, rules);
     if (week) split = 'upperLower';
   }
-
-  // 3. Full-body fallback (1-3 days)
   for (let count = Math.min(available, rules.maximumFullBodyDays); !week && count >= 1; count -= 1) {
     const dates = chooseDays(profile.days, count, 'full', rules);
     if (dates) week = buildWeek(dates, 'full', candidates, profile, tier, evaluationDay, rules);
   }
   if (!week) return { status: 'blocked', reasons: [{ code: 'noFeasiblePlan' }] };
 
-  const splitReasonCode = split === 'full' ? 'fullBody' : split === 'upperLower' ? 'upperLower' : 'pplSplit';
-  const reasons: PlanReason[] = [{ code: tier }, { code: splitReasonCode }, { code: goalReason[profile.goal] }];
+  const reasons: PlanReason[] = [{ code: tier }, { code: split === 'full' ? 'fullBody' : 'upperLower' }, { code: goalReason[profile.goal] }];
   if (week.length < profile.maxDays) reasons.push({ code: 'reducedDays', params: { requested: profile.maxDays, actual: week.length } });
   const usedPatterns = new Set(week.flatMap((day) => day.items.map((item) => item.exercise.pattern)));
   const gaps = rules.basePatterns.filter((pattern) => !usedPatterns.has(pattern));

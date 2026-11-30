@@ -4,10 +4,12 @@ import { Activity, AlertTriangle, ArrowRight, Check, ChevronDown, Clock3, Dumbbe
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { catalog } from '../data/catalog';
+import { dayKindLabels } from '../domain/labels';
 import { getProgressionAdvice } from '../domain/progression';
 import type {
   SessionExercise,
   SetLog,
+  Weekday,
   WorkoutSession,
 } from '../domain/types';
 import { useApp } from './app-provider';
@@ -52,7 +54,8 @@ function formatRest(seconds: number) {
 export function WorkoutScreen() {
   const { state, ready, error, pending, pendingSafetyId, readSafetyHold, holdSafety, clearSafetyHold, mutate, refresh, t } = useApp();
   const [requestedDay, setRequestedDay] = useState<number | null>(null);
-  const [localDay, setLocalDay] = useState(1);
+  const [requestedCycle, setRequestedCycle] = useState<number | null>(null);
+  const [localDay, setLocalDay] = useState<Weekday>(1);
   const [entry, setEntry] = useState<{ key: string; fields: SetDraftFields }>({ key: '', fields: emptySetFields });
   const [validationError, setValidationError] = useState(false);
   const [completedId, setCompletedId] = useState<string | null>(null);
@@ -62,9 +65,12 @@ export function WorkoutScreen() {
   const paused = state.painPaused || pendingSafetyId !== null;
 
   useEffect(() => {
-    const day = Number(new URLSearchParams(window.location.search).get('day'));
+    const params = new URLSearchParams(window.location.search);
+    const day = Number(params.get('day'));
     if (day >= 1 && day <= 7 && Number.isInteger(day)) setRequestedDay(day);
-    setLocalDay(new Date().getDay() || 7);
+    const cycleNum = Number(params.get('cycle'));
+    if (cycleNum >= 1 && cycleNum <= 7 && Number.isInteger(cycleNum)) setRequestedCycle(cycleNum);
+    setLocalDay((new Date().getDay() || 7) as Weekday);
   }, []);
 
   useEffect(() => {
@@ -79,6 +85,19 @@ export function WorkoutScreen() {
   }, [restTimer !== null]);
 
   const plan = state.plans.find((item) => item.id === state.activePlanId);
+  const availableCycleDays = (plan?.cycle ?? []).filter((day) =>
+    day.exercises.length > 0 && day.exercises.every((exercise) => exercisesById.has(exercise.exerciseId)),
+  );
+  const lastCompletedCycle = state.sessions
+    .filter((s) => s.status === 'completed' && s.planId === plan?.id && s.cycleDayNumber)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]?.cycleDayNumber;
+  const nextCycleNum = availableCycleDays.length > 0
+    ? (lastCompletedCycle ? (lastCompletedCycle % availableCycleDays.length) + 1 : 1)
+    : null;
+  const selectedCycleDay = availableCycleDays.find((c) => c.dayNumber === requestedCycle)
+    ?? availableCycleDays.find((c) => c.dayNumber === nextCycleNum)
+    ?? availableCycleDays[0];
+
   const availableDays = (plan?.days ?? []).filter((day) =>
     day.exercises.length > 0 && day.exercises.every((exercise) => exercisesById.has(exercise.exerciseId)),
   );
@@ -86,6 +105,22 @@ export function WorkoutScreen() {
     (a, b) => ((a.weekday - localDay + 7) % 7) - ((b.weekday - localDay + 7) % 7),
   )[0];
   const selectedDay = availableDays.find((day) => day.weekday === requestedDay) ?? nextDay;
+  const chosenPrestart = selectedCycleDay
+    ? {
+        exercises: selectedCycleDay.exercises,
+        estimatedSeconds: selectedCycleDay.estimatedSeconds,
+        weekday: localDay,
+        cycleDayNumber: selectedCycleDay.dayNumber,
+      }
+    : selectedDay
+      ? {
+          exercises: selectedDay.exercises,
+          estimatedSeconds: selectedDay.estimatedSeconds,
+          weekday: selectedDay.weekday,
+          cycleDayNumber: undefined,
+        }
+      : null;
+
   const session = state.sessions.find((item) => item.status === 'inProgress');
   const savedWorkSets = (exerciseId: string) =>
     session?.sets.filter((set) => set.exerciseId === exerciseId && !set.isWarmup).length ?? 0;
@@ -110,17 +145,18 @@ export function WorkoutScreen() {
   const names = weekdayNames[state.locale];
 
   async function startWorkout() {
-    if (!plan || !selectedDay || pending || paused || readSafetyHold() || session) return;
+    if (!plan || !chosenPrestart || pending || paused || readSafetyHold() || session) return;
     const training: WorkoutSession = {
       id: globalThis.crypto.randomUUID(),
       planId: plan.id,
       planRevision: plan.revision,
-      weekday: selectedDay.weekday,
+      weekday: chosenPrestart.weekday,
+      ...(chosenPrestart.cycleDayNumber ? { cycleDayNumber: chosenPrestart.cycleDayNumber } : {}),
       startedAt: new Date().toISOString(),
       endedAt: null,
       status: 'inProgress',
       pain: false,
-      exercises: selectedDay.exercises.map((prescription) => {
+      exercises: chosenPrestart.exercises.map((prescription) => {
         const exercise = exercisesById.get(prescription.exerciseId);
         return {
           ...structuredClone(prescription),
@@ -339,19 +375,35 @@ export function WorkoutScreen() {
           <span className="empty-icon">
             <Dumbbell size={23} aria-hidden="true" />
           </span>
-          {selectedDay ? (
+          {chosenPrestart ? (
             <>
               <h2 className="text-xl font-semibold">{t('开始一次训练', 'Start a workout')}</h2>
-              <label className="field max-w-sm">
-                <span>{t('训练日', 'Training day')}</span>
-                <select value={selectedDay.weekday} onChange={(event) => setRequestedDay(Number(event.target.value))}>
-                  {availableDays.map((day) => (
-                    <option value={day.weekday} key={day.weekday}>{names[day.weekday - 1]}</option>
-                  ))}
-                </select>
-              </label>
+              {availableCycleDays.length > 0 && selectedCycleDay ? (
+                <label className="field max-w-sm">
+                  <span>{t('选择本次循环训练', 'Select cycle session')}</span>
+                  <select
+                    value={selectedCycleDay.dayNumber}
+                    onChange={(event) => setRequestedCycle(Number(event.target.value))}
+                  >
+                    {availableCycleDays.map((day) => (
+                      <option value={day.dayNumber} key={day.dayNumber}>
+                        {t(`第 ${day.dayNumber} 练`, `Day ${day.dayNumber}`)} · {dayKindLabels[day.kind][state.locale]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : selectedDay && (
+                <label className="field max-w-sm">
+                  <span>{t('训练日', 'Training day')}</span>
+                  <select value={selectedDay.weekday} onChange={(event) => setRequestedDay(Number(event.target.value))}>
+                    {availableDays.map((day) => (
+                      <option value={day.weekday} key={day.weekday}>{names[day.weekday - 1]}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <p className="muted text-sm">
-                {selectedDay.exercises.length} {t('个动作', 'exercises')} · {Math.ceil(selectedDay.estimatedSeconds / 60)} {t('分钟（预计）', 'min estimated')}
+                {chosenPrestart.exercises.length} {t('个动作', 'exercises')} · {Math.ceil(chosenPrestart.estimatedSeconds / 60)} {t('分钟（预计）', 'min estimated')}
               </p>
               <div>
                 <button className="button primary" type="button" disabled={pending} onClick={() => void startWorkout()} data-testid="start-workout">
@@ -378,7 +430,11 @@ export function WorkoutScreen() {
             aria-label={t('训练安全', 'Workout safety')}
           >
             <div className="flex flex-wrap items-center gap-3 grow min-w-[200px]">
-              <span className="pill">{names[session.weekday - 1]} · {t('训练进行中', 'In progress')}</span>
+              <span className="pill">
+                {session.cycleDayNumber
+                  ? t(`第 ${session.cycleDayNumber} 练`, `Day ${session.cycleDayNumber}`)
+                  : names[session.weekday - 1]} · {t('训练进行中', 'In progress')}
+              </span>
               <span className="muted text-xs font-semibold tabular-nums" data-testid="workout-progress">
                 {t('已记录', 'Logged')} {loggedWorkTotal}/{totalSets}
               </span>

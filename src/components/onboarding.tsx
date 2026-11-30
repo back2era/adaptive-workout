@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Building2, Check, ChevronDown, Dumbbell, Flame, Home, ShieldAlert, ShieldCheck, Sparkles, Sprout, Target, Zap } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { BodyMap } from "@/components/body-map";
@@ -8,9 +9,9 @@ import { PlanOverview, ReasonList } from "@/components/plan-view";
 import { Button } from "@/components/ui/button";
 import { catalog } from "@/data/catalog";
 import { localDate } from "@/domain/calendar";
-import { equipmentLabels, experienceLabels, goalLabels, muscleLabels, regionLabels, splitLabels, weekdayLabels, weekdays } from "@/domain/labels";
+import { equipmentLabels, experienceLabels, goalLabels, muscleLabels, regionLabels, splitShortLabels } from "@/domain/labels";
 import { generatePlan } from "@/domain/planner";
-import type { EquipmentId, EquipmentPreset, ExperienceLevel, Goal, PlanResult, RegionId, SplitPreference, StoredPlan, TrainingProfile, Weekday, WorkoutSession } from "@/domain/types";
+import type { EquipmentId, EquipmentPreset, ExperienceLevel, Goal, PlanResult, RegionId, SplitPreference, StoredPlan, TrainingProfile, WorkoutSession } from "@/domain/types";
 
 const PRESET_EQUIPMENT: Record<Exclude<EquipmentPreset, "custom">, EquipmentId[]> = {
   bodyweight: [],
@@ -21,23 +22,23 @@ const PRESET_EQUIPMENT: Record<Exclude<EquipmentPreset, "custom">, EquipmentId[]
   ],
 };
 
-const RECOMMENDED_DAYS: Record<number, Weekday[]> = {
-  2: [1, 4],
-  3: [1, 3, 5],
-  4: [1, 2, 4, 5],
-  5: [1, 2, 3, 5, 6],
-};
+const SPLIT_CHOICES: ("twoSplit" | "threeSplit" | "fourSplit" | "fiveSplit")[] = [
+  "twoSplit",
+  "threeSplit",
+  "fourSplit",
+  "fiveSplit",
+];
 
 const defaultProfile: TrainingProfile = {
   ageConfirmed: true,
   screening: "unknown",
   goal: "muscle",
-  days: [1, 3, 5],
+  days: [1, 2, 3, 4, 5, 6, 7],
   maxDays: 3,
   minutes: 45,
-  equipment: PRESET_EQUIPMENT.homeDumbbell,
+  equipment: PRESET_EQUIPMENT.gym,
   experience: "intermediate",
-  equipmentPreset: "homeDumbbell",
+  equipmentPreset: "gym",
   splitPreference: "auto",
   trainingMonths: null,
   consistentWeeks: null,
@@ -71,6 +72,25 @@ const EXP_ICONS: Record<ExperienceLevel, typeof Sprout> = {
 
 const QUICK_REGIONS: RegionId[] = ["knee", "back", "shoulder", "wrist", "elbow", "hip", "ankle"];
 
+function recommendedSplitSummary(exp: ExperienceLevel | undefined, t: (zh: string, en: string) => string) {
+  if (exp === "beginner") {
+    return t(
+      "推荐两分化（上肢 / 下肢循环）：对新手动作学习与每周刺激频率最高效。",
+      "Recommended: 2-Split (Upper/Lower) — best motor learning & frequency for beginners.",
+    );
+  }
+  if (exp === "advanced") {
+    return t(
+      "推荐四分化（胸 / 背 / 肩臂 / 腿）：兼顾大肌群容量深度与充分恢复。",
+      "Recommended: 4-Split (Chest/Back/Shoulders+Arms/Legs) — deep volume & recovery.",
+    );
+  }
+  return t(
+    "推荐三分化（胸 / 背 / 腿循环）：大众增肌与力量效率最均衡、最经久验证的黄金方案。",
+    "Recommended: 3-Split (Chest/Back/Legs) — proven balance of stimulus and recovery.",
+  );
+}
+
 export function Onboarding() {
   const { ready, state, t } = useApp();
   if (!ready) {
@@ -89,14 +109,15 @@ export function Onboarding() {
 }
 
 function Wizard({ initial }: { initial: TrainingProfile }) {
+  const router = useRouter();
   const { t, state, pending, pendingSafetyId, readSafetyHold, holdSafety, clearSafetyHold, mutate } = useApp();
   const locale = state.locale;
   const [profile, setProfile] = useState<TrainingProfile>({
     ...initial,
+    days: [1, 2, 3, 4, 5, 6, 7],
     experience: initial.experience ?? "intermediate",
     equipmentPreset: initial.equipmentPreset ?? (initial.equipment.length === 0 ? "bodyweight" : "custom"),
     splitPreference: initial.splitPreference ?? "auto",
-    // Require explicit safety confirmation on new screening pass if pain was paused
     screening: state.painPaused ? "unknown" : initial.screening === "clear" ? "clear" : "unknown",
   });
   const [step, setStep] = useState(0);
@@ -118,7 +139,7 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
 
   const titles = [
     t("目标与基础", "Goal & Experience"),
-    t("场地与节奏", "Gear & Schedule"),
+    t("场地与分化", "Gear & Split"),
     t("重点部位与保护", "Focus & Comfort"),
     t("你的专属训练计划", "Your Custom Plan"),
   ];
@@ -132,14 +153,6 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
       ...current,
       equipmentPreset: preset,
       equipment: [...PRESET_EQUIPMENT[preset]],
-    }));
-  }
-
-  function setFrequency(count: number) {
-    setProfile((current) => ({
-      ...current,
-      maxDays: count,
-      days: RECOMMENDED_DAYS[count] ?? current.days.slice(0, count),
     }));
   }
 
@@ -196,13 +209,6 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
       setScreeningGuard({ saved: state.safetyEventId, hold: readSafetyHold() });
     }
 
-    if (step === 1) {
-      if (!profile.days.length) {
-        setMessage(t("请至少选择一天可训练日期。", "Select at least one available training day."));
-        return;
-      }
-    }
-
     if (step === 2) {
       setPreview(generatePlan({ profile, asOfDate: localDate() }, catalog));
     }
@@ -245,7 +251,7 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
     });
     if (activated && accepted) {
       clearSafetyHold(screeningGuard.hold);
-      window.location.assign("/plan/");
+      router.push("/plan/");
     } else if (activated) {
       screenAgain();
     }
@@ -273,10 +279,10 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
             {step === 0
               ? t("选出目标与经验水平，无需繁琐填写历史数字。", "Pick your goal and experience level—no tedious spreadsheets required.")
               : step === 1
-                ? t("选择常去的训练场景，系统自动匹配器材与合理休息日。", "Pick your training environment and weekly rhythm.")
+                ? t("选择训练场地与分化循环（如胸背腿三分化），去练时按顺序推进即可，不必死板绑定星期几。", "Choose your gear and split cycle—train on your own schedule without rigid weekday locks.")
                 : step === 2
-                  ? t("点选想重点加强的部位，没有特殊需求可直接生成计划。", "Tap muscles to emphasize or joints to protect—or skip straight to your plan.")
-                  : t("随时可在下方直接增减天数、时长或切换分化方式。", "Fine-tune days, duration, or split right here before activating.")}
+                  ? t("点选想重点加强的部位或需要保护的关节，没有特殊要求可直接生成计划。", "Tap muscles to emphasize or joints to protect—or skip straight to your plan.")
+                  : t("随时可在下方直接切换两/三/四/五分化或调整单次时长。", "Switch splits or session duration right here before activating.")}
           </p>
         </div>
       </header>
@@ -461,46 +467,52 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
               </fieldset>
 
               <fieldset className="stack">
-                <legend>{t("2. 每周练几天？", "2. Days per week")}</legend>
-                <div className="grid grid-cols-4 gap-2">
-                  {[2, 3, 4, 5].map((count) => {
-                    const active = profile.maxDays === count;
+                <legend>{t("2. 选择分化模式（按循环自由开练，不限星期几）", "2. Training split cycle")}</legend>
+                <button
+                  type="button"
+                  data-testid="split-auto"
+                  aria-pressed={(profile.splitPreference ?? "auto") === "auto"}
+                  onClick={() => change("splitPreference", "auto")}
+                  className="flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-all"
+                  style={{
+                    background: (profile.splitPreference ?? "auto") === "auto" ? "var(--tint)" : "var(--surface-subtle)",
+                    borderColor: (profile.splitPreference ?? "auto") === "auto" ? "var(--accent)" : "var(--line)",
+                  }}
+                >
+                  <Sparkles size={19} className="shrink-0 text-[var(--accent)] mt-0.5" />
+                  <span className="grid gap-0.5">
+                    <strong className="text-sm font-bold">{t("智能推荐（基于大众训练效率）", "Smart Recommendation (Evidence-based)")}</strong>
+                    <span className="muted text-xs">{recommendedSplitSummary(profile.experience, t)}</span>
+                  </span>
+                </button>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {SPLIT_CHOICES.map((sp) => {
+                    const active = profile.splitPreference === sp;
                     return (
                       <button
-                        key={count}
+                        key={sp}
                         type="button"
-                        data-testid={`freq-${count}`}
+                        data-testid={`split-${sp}`}
                         aria-pressed={active}
-                        onClick={() => setFrequency(count)}
-                        className="quick-pill !h-12 !rounded-2xl"
+                        onClick={() => change("splitPreference", sp)}
+                        className="grid content-start gap-0.5 rounded-2xl border p-3 text-left transition-all"
+                        style={{
+                          background: active ? "var(--tint)" : "var(--surface-subtle)",
+                          borderColor: active ? "var(--accent)" : "var(--line)",
+                        }}
                       >
-                        {count} {t("天", "d")}
+                        <strong className="text-sm font-bold">{splitShortLabels[sp].title[locale]}</strong>
+                        <span className="muted text-xs">{splitShortLabels[sp].sub[locale]}</span>
                       </button>
                     );
                   })}
                 </div>
-                <div className="space-y-1.5">
-                  <span className="muted text-xs">{t("系统已为你间隔排好训练日，点击可调整偏好日期：", "Recommended spacing (tap to customize days):")}</span>
-                  <div className="choice-group">
-                    {weekdays.map((day) => (
-                      <label key={day} className="choice !min-h-[38px] !px-2.5 !py-1 text-xs">
-                        <input
-                          type="checkbox"
-                          data-testid={`day-${day}`}
-                          checked={profile.days.includes(day)}
-                          onChange={() => change("days", toggle(profile.days, day))}
-                        />
-                        {locale === "zh" ? weekdayLabels[day].zh : weekdayLabels[day].en.slice(0, 3)}
-                      </label>
-                    ))}
-                  </div>
-                </div>
               </fieldset>
 
               <fieldset className="stack">
-                <legend>{t("3. 每次训练时长上限", "3. Session duration")}</legend>
+                <legend>{t("3. 每次训练时长", "3. Session duration")}</legend>
                 <div className="grid grid-cols-4 gap-2">
-                  {[25, 45, 60, 75].map((mins) => {
+                  {[30, 45, 60, 75].map((mins) => {
                     const active = profile.minutes === mins;
                     return (
                       <button
@@ -523,7 +535,7 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
           {step === 2 && (
             <>
               <fieldset className="stack">
-                <legend>{t("1. 重点想加强哪些部位？（可选，点击人体图或标签）", "1. Muscles to prioritize (optional)")}</legend>
+                <legend>{t("1. 重点想加强哪些部位？（可选，默认均衡安排）", "1. Muscles to prioritize (optional)")}</legend>
                 <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-subtle)] p-4">
                   <BodyMap
                     locale={locale}
@@ -564,23 +576,6 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
                   ))}
                 </div>
               </fieldset>
-
-              <fieldset className="stack">
-                <legend>{t("3. 分化方式偏好", "3. Split preference")}</legend>
-                <div className="choice-group">
-                  {(["auto", "full", "upperLower", "ppl"] as SplitPreference[]).map((sp) => (
-                    <button
-                      key={sp}
-                      type="button"
-                      className="quick-pill !rounded-xl !px-3.5"
-                      aria-pressed={(profile.splitPreference ?? "auto") === sp}
-                      onClick={() => change("splitPreference", sp)}
-                    >
-                      {splitLabels[sp][locale]}
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
             </>
           )}
         </div>
@@ -594,23 +589,22 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
 
       {step === 3 && !guardChanged && preview && (
         <>
-          {/* Live Plan Quick-Tweaker */}
           <section className="panel flex flex-wrap items-center justify-between gap-3 py-3.5 px-4">
-            <span className="text-xs font-bold text-[var(--muted)]">{t("实时微调：", "Quick adjust:")}</span>
+            <span className="text-xs font-bold text-[var(--muted)]">{t("切换分化 / 时长：", "Adjust split / time:")}</span>
             <div className="flex flex-wrap items-center gap-2">
-              {[2, 3, 4, 5].map((cnt) => (
+              {(["auto", "twoSplit", "threeSplit", "fourSplit", "fiveSplit"] as SplitPreference[]).map((sp) => (
                 <button
-                  key={cnt}
+                  key={sp}
                   type="button"
                   className="quick-pill !h-8"
-                  aria-pressed={profile.maxDays === cnt}
-                  onClick={() => regenerateFromPreview({ ...profile, maxDays: cnt, days: RECOMMENDED_DAYS[cnt] })}
+                  aria-pressed={(profile.splitPreference ?? "auto") === sp}
+                  onClick={() => regenerateFromPreview({ ...profile, splitPreference: sp })}
                 >
-                  {cnt}{t("天", "d")}
+                  {sp === "auto" ? t("智能", "Auto") : splitShortLabels[sp as keyof typeof splitShortLabels].title[locale]}
                 </button>
               ))}
               <span className="text-[var(--line)]">|</span>
-              {[25, 45, 60].map((m) => (
+              {[30, 45, 60, 75].map((m) => (
                 <button
                   key={m}
                   type="button"
@@ -619,18 +613,6 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
                   onClick={() => regenerateFromPreview({ ...profile, minutes: m })}
                 >
                   {m}{t("分", "m")}
-                </button>
-              ))}
-              <span className="text-[var(--line)]">|</span>
-              {(["auto", "full", "upperLower", "ppl"] as SplitPreference[]).map((sp) => (
-                <button
-                  key={sp}
-                  type="button"
-                  className="quick-pill !h-8"
-                  aria-pressed={(profile.splitPreference ?? "auto") === sp}
-                  onClick={() => regenerateFromPreview({ ...profile, splitPreference: sp })}
-                >
-                  {splitLabels[sp][locale]}
                 </button>
               ))}
             </div>

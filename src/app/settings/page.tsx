@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/components/app-provider';
 import { emptyState } from '@/data/repository';
-import { goalLabels } from '@/domain/labels';
+import { goalLabels, splitLabels } from '@/domain/labels';
 import type { AppState } from '@/domain/types';
 
 const themes = [
@@ -102,7 +102,7 @@ export default function SettingsPage() {
         {profile ? (
           <dl className="cols">
             <div><dt className="muted text-xs">{t('训练目标', 'Training goal')}</dt><dd className="font-bold mt-0.5">{goalLabels[profile.goal][state.locale]}</dd></div>
-            <div><dt className="muted text-xs">{t('每周训练天数', 'Training days per week')}</dt><dd className="font-bold mt-0.5">{t(`${profile.maxDays} 天`, `${profile.maxDays} days`)}</dd></div>
+            <div><dt className="muted text-xs">{t('分化模式', 'Training split')}</dt><dd className="font-bold mt-0.5">{splitLabels[profile.splitPreference ?? 'auto'][state.locale]}</dd></div>
             <div><dt className="muted text-xs">{t('单次时间上限', 'Time per session')}</dt><dd className="font-bold mt-0.5">{t(`${profile.minutes} 分钟`, `${profile.minutes} minutes`)}</dd></div>
           </dl>
         ) : ready && (

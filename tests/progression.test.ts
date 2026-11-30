@@ -4,16 +4,21 @@ import { generatePlan } from '../src/domain/planner';
 import { calculateBarbellPlates, getProgressionAdvice } from '../src/domain/progression';
 import type { ExercisePrescription, TrainingProfile, WorkoutSession } from '../src/domain/types';
 
+const gymEquipment: TrainingProfile['equipment'] = [
+  'dumbbell', 'band', 'bandAnchor', 'bench', 'barbell', 'rack', 'safeties',
+  'cable', 'legPress', 'legCurl', 'chestPress', 'latPulldown', 'seatedRow',
+];
+
 const baseProfile: TrainingProfile = {
   ageConfirmed: true,
   screening: 'clear',
   goal: 'muscle',
-  days: [1, 2, 3, 5, 6],
-  maxDays: 5,
+  days: [1, 2, 3, 4, 5, 6, 7],
+  maxDays: 3,
   minutes: 60,
-  equipment: ['dumbbell', 'barbell', 'bench', 'rack', 'safeties', 'cable'],
+  equipment: gymEquipment,
   experience: 'intermediate',
-  splitPreference: 'ppl',
+  splitPreference: 'auto',
   trainingMonths: null,
   consistentWeeks: null,
   technique: 'unknown',
@@ -26,14 +31,42 @@ const baseProfile: TrainingProfile = {
   benchmarks: [],
 };
 
-describe('ppl split and progression engine', () => {
-  test('generates a 5-day push/pull/legs/upper/lower split for experienced/intermediate users', () => {
+describe('split cycle and progression engine', () => {
+  test('auto-recommends 3-split (chest/back/legs) for intermediate lifters without forcing core work', () => {
     const result = generatePlan({ profile: baseProfile, asOfDate: '2026-11-30' }, catalog);
     expect(result.status).toBe('ready');
     if (result.status === 'blocked') return;
-    expect(result.plan.split).toBe('ppl');
-    const activeKinds = result.plan.days.filter((d) => d.kind !== 'rest').map((d) => d.kind);
-    expect(activeKinds).toEqual(['push', 'pull', 'legs', 'upper', 'lower']);
+    expect(result.plan.split).toBe('threeSplit');
+    expect(result.plan.cycle?.map((c) => c.kind)).toEqual(['chestTriceps', 'backBiceps', 'legsShoulders']);
+    expect(result.plan.volume.core.sets).toBe(0);
+  });
+
+  test('supports 2-split, 4-split, and 5-split cycles and includes core only when prioritized', () => {
+    const two = generatePlan({ profile: { ...baseProfile, experience: 'beginner', splitPreference: 'twoSplit' }, asOfDate: '2026-11-30' }, catalog);
+    expect(two.status).toBe('ready');
+    if (two.status !== 'blocked') expect(two.plan.cycle?.map((c) => c.kind)).toEqual(['upper', 'lower']);
+
+    const four = generatePlan({ profile: { ...baseProfile, splitPreference: 'fourSplit', priorityMuscles: ['core'] }, asOfDate: '2026-11-30' }, catalog);
+    expect(four.status).toBe('ready');
+    if (four.status !== 'blocked') {
+      expect(four.plan.cycle?.map((c) => c.kind)).toEqual(['chest', 'back', 'shouldersArms', 'legs']);
+      expect(four.plan.volume.core.sets).toBeGreaterThan(0);
+    }
+
+    const five = generatePlan({ profile: { ...baseProfile, splitPreference: 'fiveSplit' }, asOfDate: '2026-11-30' }, catalog);
+    expect(five.status).toBe('ready');
+    if (five.status !== 'blocked') expect(five.plan.cycle?.map((c) => c.kind)).toEqual(['chest', 'back', 'shoulders', 'arms', 'legs']);
+  });
+
+  test('prioritizes barbell bench press, back squat, RDL, and barbell row for a 4-month gym lifter', () => {
+    const result = generatePlan({ profile: baseProfile, asOfDate: '2026-11-30' }, catalog);
+    expect(result.status).toBe('ready');
+    if (result.status === 'blocked') return;
+    const allIds = result.plan.cycle!.flatMap((d) => d.exercises.map((e) => e.exerciseId));
+    expect(allIds).toContain('barbell-bench-press');
+    expect(allIds).toContain('barbell-back-squat');
+    expect(allIds).toContain('barbell-romanian-deadlift');
+    expect(allIds).toContain('barbell-row');
   });
 
   test('recommends increasing weight when all working sets hit top reps with reserve', () => {
@@ -66,26 +99,6 @@ describe('ppl split and progression engine', () => {
     ];
     const advice = getProgressionAdvice('dumbbell-bench-press', rx, 'perHand', sessions);
     expect(advice).toMatchObject({ action: 'increaseLoad', suggestedGrams: 13000 });
-  });
-
-  test('prioritizes barbell bench press, back squat, RDL, and barbell row for a 4-month gym lifter', () => {
-    const gymProfile: TrainingProfile = {
-      ...baseProfile,
-      experience: 'intermediate',
-      splitPreference: 'ppl',
-      equipment: [
-        'dumbbell', 'band', 'bandAnchor', 'bench', 'barbell', 'rack', 'safeties',
-        'cable', 'legPress', 'legCurl', 'chestPress', 'latPulldown', 'seatedRow',
-      ],
-    };
-    const result = generatePlan({ profile: gymProfile, asOfDate: '2026-11-30' }, catalog);
-    expect(result.status).toBe('ready');
-    if (result.status === 'blocked') return;
-    const allIds = result.plan.days.flatMap((d) => d.exercises.map((e) => e.exerciseId));
-    expect(allIds).toContain('barbell-bench-press');
-    expect(allIds).toContain('barbell-back-squat');
-    expect(allIds).toContain('barbell-romanian-deadlift');
-    expect(allIds).toContain('barbell-row');
   });
 
   test('breaks down barbell load into per-side plates', () => {

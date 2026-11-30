@@ -6,7 +6,7 @@ import { ArrowRight, CalendarDays, ChevronDown, CircleHelp, Clock3, Dumbbell, Fl
 import { useApp } from "@/components/app-provider";
 import { BodyMap } from "@/components/body-map";
 import { catalog } from "@/data/catalog";
-import { dayKindLabels, muscleLabels, patternLabels, warmupCues, weekdayLabels } from "@/domain/labels";
+import { dayKindLabels, muscleLabels, patternLabels, splitLabels, warmupCues, weekdayLabels } from "@/domain/labels";
 import { calculateBarbellPlates, getProgressionAdvice } from "@/domain/progression";
 import type { MuscleId, PatternId, PlanDraft, PlanReason, StoredPlan, Weekday } from "@/domain/types";
 
@@ -33,34 +33,32 @@ export function ReasonList({ reasons }: { reasons: PlanReason[] }) {
       case "conservative":
         return t("按稳妥入门档起步，给动作熟悉和身体适应留出余量。", "A beginner-friendly tier leaves room to learn movements and recover.");
       case "standard":
-        return t("采用标准进阶档，兼顾主项刺激与每周有效训练量。", "Standard tier balances compound stimulus with productive weekly volume.");
+        return t("优先安排杠铃/自由重量主项复合动作，兼顾有效刺激与恢复。", "Standard tier prioritizes barbell/free-weight main lifts with balanced volume.");
+      case "twoSplit":
+        return t("两分化（上肢/下肢循环）：动作聚焦清晰、刺激频率高，不强制绑定周几，按顺序练即可。", "2-Split (Upper/Lower): high frequency & clear focus—train sequentially on your own schedule.");
+      case "threeSplit":
+        return t("三分化（胸·背·腿循环）：大众增肌和力量最均衡高效的经典分化，去健身房按第 1→2→3 练顺序推进即可。", "3-Split (Chest/Back/Legs): the most balanced crowd-proven split—follow Day 1→2→3 anytime.");
+      case "fourSplit":
+        return t("四分化（胸·背·肩臂·腿循环）：单部位刺激更充分，独立照顾肩部和手臂容量。", "4-Split (Chest/Back/Shoulders+Arms/Legs): deeper single-session volume with dedicated shoulder/arm work.");
+      case "fiveSplit":
+        return t("五分化（胸·背·肩·手臂·腿循环）：针对性雕琢各大部位，适合高频爱好者自由循环。", "5-Split (Chest/Back/Shoulders/Arms/Legs): dedicated focus per muscle group.");
       case "fullBody":
-        return t("在现有日程内采用全身训练分化，并尽量分散训练日以利恢复。", "Full-body sessions fit your schedule with recovery space between workouts.");
+        return t("在现有日程内采用全身训练分化，兼顾恢复间隔。", "Full-body sessions fit your schedule with recovery space between workouts.");
       case "upperLower":
-        return t("将训练分为上下肢分化，合理分配每周训练量与恢复窗口。", "Alternating upper and lower body spreads workload and recovery evenly.");
+        return t("将训练分为上下肢分化，合理分配训练量与恢复窗口。", "Alternating upper and lower body spreads workload and recovery evenly.");
       case "pplSplit":
-        return t("按推拉腿（PPL）分化安排一周训练，让同肌群有充足恢复并提高单次专注度。", "Push / pull / legs splits work by movement focus for deeper stimulus and recovery.");
+        return t("按推拉腿分化安排循环训练，兼顾局部刺激深度与恢复频率。", "Push / pull / legs splits work by movement focus for deeper stimulus and recovery.");
       case "goalStrength":
         return t("力量目标把主要复合动作放在训练前段，采用更高组间休息。", "The strength goal puts primary compound lifts first with longer rest.");
       case "goalMuscle":
-        return t("增肌目标优先安排复合动作，并在预算内补足目标肌群训练组数。", "The muscle-building goal favors compound movements and adds volume for target muscles.");
+        return t("增肌目标优先安排杠铃/哑铃复合主项，并搭配辅助塑形动作。", "The muscle-building goal pairs compound main lifts with targeted accessories.");
       case "goalFatLoss":
         return t("抗阻训练可有效维持瘦体重；结合日常活动与饮食管理效果最佳。", "Resistance training preserves lean mass during fat loss alongside daily activity.");
       case "goalFitness":
-        return t("综合体能目标优先覆盖蹲、推、拉、髋铰链等基础动作模式。", "The general fitness goal covers balanced foundational movement patterns.");
-      case "reducedDays":
-        return t(`为保证充足恢复间隔，实际安排了 ${params?.actual} 天训练（期望 ${params?.requested} 天）。`, `The schedule fits ${params?.actual} training days with recovery spacing (requested ${params?.requested}).`);
+        return t("综合体能目标优先覆盖均衡的基础动作模式。", "The general fitness goal covers balanced foundational movement patterns.");
       case "coverageGap": {
         const label = patternLabels[params?.pattern as PatternId]?.[locale] ?? "";
         return t(`当前器械或关节保护下未能覆盖「${label}」。可在设置中补充器械后重排。`, `Current constraints leave a gap for ${label.toLowerCase()}. Review equipment or limits to reassess.`);
-      }
-      case "priorityLimited": {
-        const label = muscleLabels[params?.muscle as MuscleId]?.[locale] ?? "";
-        return t(`受限于时长或保护部位，${label}暂未达到额外加组上限。`, `Time or protection limits kept ${label.toLowerCase()} below its extra priority target.`);
-      }
-      case "initialLoad": {
-        const name = catalogById.get(String(params?.exerciseId))?.name[locale] ?? "";
-        return t(`${name}已参考近期同动作记录自动估算安全起始重量。`, `${name} uses a recent matching set for its starting load.`);
       }
       default:
         return null;
@@ -86,65 +84,95 @@ export function PlanOverview({
   limited?: boolean;
 }) {
   const { t, state, pending, pendingSafetyId, mutate } = useApp();
-  const [selected, setSelected] = useState<Weekday>(plan.days.find(item => item.kind !== "rest")?.weekday ?? 1);
-  const day = plan.days.find(item => item.weekday === selected) ?? plan.days[0];
   const locale = state.locale;
-  const count = plan.days.filter(item => item.kind !== "rest").length;
+  const cycle = plan.cycle;
+  const [selectedCycleDay, setSelectedCycleDay] = useState<number>(1);
+  const [selectedWeekday, setSelectedWeekday] = useState<Weekday>(
+    plan.days.find(item => item.kind !== "rest")?.weekday ?? 1,
+  );
+
+  const activeCycleDay = cycle?.find((c) => c.dayNumber === selectedCycleDay) ?? cycle?.[0];
+  const activeWeekDay = plan.days.find(item => item.weekday === selectedWeekday) ?? plan.days[0];
+
+  const count = cycle ? cycle.length : plan.days.filter(item => item.kind !== "rest").length;
   const total = Object.values(plan.volume).reduce((sum, item) => sum + item.sets, 0);
   const muscleIds = Object.keys(muscleLabels) as MuscleId[];
   const maxMuscleSets = Math.max(1, ...muscleIds.map(id => plan.volume[id].sets));
 
-  async function swapExerciseInPlan(weekday: Weekday, originalId: string, substituteId: string) {
+  async function swapExerciseInPlan(targetIndex: number, originalId: string, substituteId: string) {
     if (preview || pending) return;
     const stored = plan as StoredPlan;
     if (!stored.id) return;
     await mutate((current) => {
       const targetPlan = current.plans.find((p) => p.id === stored.id);
       if (!targetPlan) return current;
-      const updatedDays = targetPlan.days.map((d) => {
-        if (d.weekday !== weekday) return d;
-        const idx = d.exercises.findIndex((ex) => ex.exerciseId === originalId);
-        if (idx === -1) return d;
-        const currentEx = d.exercises[idx];
+
+      const swapList = (exercises: PlanDraft["days"][number]["exercises"]) => {
+        const idx = exercises.findIndex((ex) => ex.exerciseId === originalId);
+        if (idx === -1) return exercises;
+        const currentEx = exercises[idx];
         const sub = currentEx.substitutes.find((s) => s.exerciseId === substituteId);
-        if (!sub) return d;
+        if (!sub) return exercises;
         const { substitutes, ...prevAsSub } = currentEx;
         const replacement = {
           ...sub,
           substitutes: [...substitutes.filter((s) => s.exerciseId !== substituteId), prevAsSub],
         };
-        const nextExercises = [...d.exercises];
-        nextExercises[idx] = replacement;
-        return { ...d, exercises: nextExercises };
-      });
+        const next = [...exercises];
+        next[idx] = replacement;
+        return next;
+      };
+
+      const updatedCycle = targetPlan.cycle?.map((c) =>
+        c.dayNumber === targetIndex ? { ...c, exercises: swapList(c.exercises) } : c,
+      );
+      const updatedDays = targetPlan.days.map((d) =>
+        (!targetPlan.cycle && d.weekday === targetIndex) || (targetPlan.cycle && d.kind === updatedCycle?.find((c) => c.dayNumber === targetIndex)?.kind)
+          ? { ...d, exercises: swapList(d.exercises) }
+          : d,
+      );
       return {
         ...current,
-        plans: current.plans.map((p) => (p.id === stored.id ? { ...p, days: updatedDays } : p)),
+        plans: current.plans.map((p) =>
+          p.id === stored.id ? { ...p, days: updatedDays, ...(updatedCycle ? { cycle: updatedCycle } : {}) } : p,
+        ),
       };
     });
   }
+
+  const activeDayData = activeCycleDay
+    ? {
+        id: activeCycleDay.dayNumber,
+        title: `${t(`第 ${activeCycleDay.dayNumber} 练`, `Day ${activeCycleDay.dayNumber}`)} · ${dayKindLabels[activeCycleDay.kind][locale]}`,
+        kind: activeCycleDay.kind,
+        estimatedSeconds: activeCycleDay.estimatedSeconds,
+        exercises: activeCycleDay.exercises,
+        startHref: `/workout/?cycle=${activeCycleDay.dayNumber}`,
+      }
+    : {
+        id: activeWeekDay.weekday,
+        title: `${weekdayLabels[activeWeekDay.weekday][locale]} · ${dayKindLabels[activeWeekDay.kind][locale]}`,
+        kind: activeWeekDay.kind,
+        estimatedSeconds: activeWeekDay.estimatedSeconds,
+        exercises: activeWeekDay.exercises,
+        startHref: `/workout/?day=${activeWeekDay.weekday}`,
+      };
 
   return (
     <div className="stack">
       <div className="bento-kpi-grid">
         <div className="bento-kpi">
-          <span className="bento-kpi-label">{t("训练分化", "Training split")}</span>
+          <span className="bento-kpi-label">{t("分化模式", "Training split")}</span>
+          <strong className="bento-kpi-value">{splitLabels[plan.split][locale]}</strong>
+        </div>
+        <div className="bento-kpi">
+          <span className="bento-kpi-label">{t("每轮循环", "Cycle length")}</span>
           <strong className="bento-kpi-value">
-            {plan.split === "full"
-              ? t("全身训练", "Full body")
-              : plan.split === "upperLower"
-                ? t("上下肢分化", "Upper / lower")
-                : t("推拉腿分化", "Push / pull / legs")}
+            {count} <small>{t("练", "sessions")}</small>
           </strong>
         </div>
         <div className="bento-kpi">
-          <span className="bento-kpi-label">{t("每周训练", "Training per week")}</span>
-          <strong className="bento-kpi-value">
-            {count} <small>{t("天", "days")}</small>
-          </strong>
-        </div>
-        <div className="bento-kpi">
-          <span className="bento-kpi-label">{t("每周工作组", "Work sets per week")}</span>
+          <span className="bento-kpi-label">{t("每轮工作组", "Work sets / cycle")}</span>
           <strong className="bento-kpi-value">
             {total} <small>{t("组", "sets")}</small>
           </strong>
@@ -156,176 +184,200 @@ export function PlanOverview({
           <CircleHelp size={19} />
           <span>
             {t(
-              "在当前器械、时间或保护部位限制下，部分动作模式或额外加组有调整，下方已说明原因。",
-              "Your schedule, equipment, or protection limits adjusted some coverage. See details below.",
+              "在当前器械或关节保护下，部分动作模式有所调整，详情见下方说明。",
+              "Your equipment or protection limits adjusted some movement patterns. See details below.",
             )}
           </span>
         </div>
       )}
 
       <section className="panel stack">
-        <div className="section-heading">
-          <CalendarDays size={20} />
-          <h2>{t("每周安排", "Weekly schedule")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="section-heading">
+            <CalendarDays size={20} />
+            <h2>{cycle ? t("分化循环课表（按顺序开练，不限周几）", "Split cycle (train in order on your schedule)") : t("每周安排", "Weekly schedule")}</h2>
+          </div>
         </div>
 
-        <div className="week-strip" aria-label={t("选择星期", "Choose a weekday")}>
-          {plan.days.map(item => (
-            <button
-              key={item.weekday}
-              type="button"
-              className="week-day-pill"
-              data-testid={`plan-day-${item.weekday}`}
-              aria-pressed={selected === item.weekday}
-              onClick={() => setSelected(item.weekday)}
-            >
-              <b>{locale === "zh" ? weekdayLabels[item.weekday].zh : weekdayLabels[item.weekday].en.slice(0, 3)}</b>
-              <span>{item.kind === "rest" ? <MoonStar size={16} /> : <Dumbbell size={16} />}</span>
-              <small>{dayKindLabels[item.kind][locale]}</small>
-            </button>
-          ))}
-        </div>
-
-        {day && (
-          <div className="stack">
-            <div className="screen-header">
-              <div>
-                <h3>
-                  {weekdayLabels[day.weekday][locale]} · {dayKindLabels[day.kind][locale]}
-                </h3>
-                {day.kind !== "rest" && (
-                  <p className="inline-meta">
-                    <Clock3 size={15} />
-                    {t(`预计 ${Math.ceil(day.estimatedSeconds / 60)} 分钟`, `About ${Math.ceil(day.estimatedSeconds / 60)} min`)}
-                    <span>·</span>
-                    {t(`${day.exercises.length} 个动作`, `${day.exercises.length} exercises`)}
-                  </p>
-                )}
-              </div>
-              {day.kind !== "rest" && !preview && !state.painPaused && !pendingSafetyId && (
-                <Link className="button primary" data-testid="start-selected-day" href={`/workout/?day=${day.weekday}`}>
-                  {t("开始这天的训练", "Start this session")}
-                  <ArrowRight size={17} />
-                </Link>
-              )}
-            </div>
-
-            {day.kind === "rest" ? (
-              <div className="exercise-card text-center py-6">
-                <p className="muted">{warmupCues.rest[locale]}</p>
-              </div>
-            ) : (
-              <>
-                <div className="alert info text-xs sm:text-sm">
-                  <Sparkles size={17} className="shrink-0 text-[var(--accent)]" />
-                  <span>{warmupCues[day.kind][locale]}</span>
-                </div>
-
-                <ol className="exercise-card-list">
-                  {day.exercises.map((prescription, idx) => {
-                    const exercise = catalogById.get(prescription.exerciseId);
-                    const unit = exercise?.mode === "perHand" ? t("kg / 单只", "kg / dumbbell") : t("kg", "kg");
-                    const advice = !preview && exercise
-                      ? getProgressionAdvice(prescription.exerciseId, prescription, exercise.mode, state.sessions)
-                      : null;
-                    const displayGrams = advice?.suggestedGrams ?? prescription.initialLoadGrams;
-                    const plates =
-                      exercise?.equipment.includes("barbell") && displayGrams !== null
-                        ? calculateBarbellPlates(displayGrams)
-                        : null;
-
-                    return (
-                      <li key={prescription.exerciseId} className="exercise-card">
-                        <div className="exercise-card-head">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span className="exercise-index-badge shrink-0">
-                              {String(idx + 1).padStart(2, "0")}
-                            </span>
-                            <div className="grid gap-1 min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <strong className="text-base">{exercise?.name[locale] ?? prescription.exerciseId}</strong>
-                                {exercise && (
-                                  <span className="pill-muted !py-0.5 !text-[11px]">
-                                    {exercise.kind === "compound" ? t("核心复合", "Compound") : t("孤立塑形", "Accessory")}
-                                  </span>
-                                )}
-                                {advice?.action === "increaseLoad" && advice.suggestedGrams !== null && (
-                                  <span className="pill !py-0.5 !text-[11px]">
-                                    <TrendingUp size={12} />
-                                    {t(`建议进阶 ${advice.suggestedGrams / 1000} kg`, `Try ${advice.suggestedGrams / 1000} kg`)}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="muted small flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
-                                <span>{t(`休息 ${prescription.restSeconds} 秒`, `Rest ${prescription.restSeconds}s`)}</span>
-                                <span>
-                                  {displayGrams === null
-                                    ? exercise?.mode === "bodyweight"
-                                      ? t("徒手", "Bodyweight")
-                                      : t("按余力试重", "Choose load using RIR")
-                                    : `${displayGrams / 1000} ${unit}`}
-                                </span>
-                                {plates && plates.length > 0 && (
-                                  <span className="text-[var(--accent)] font-medium">
-                                    ({t(`每边 ${plates.join("+")} kg`, `${plates.join("+")} kg/side`)})
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="pill tabular-nums">
-                              {prescription.sets} × {prescription.reps.join("–")}
-                            </span>
-                            <span className="pill-muted tabular-nums">RIR {prescription.rir.join("–")}</span>
-                          </div>
-                        </div>
-
-                        <details>
-                          <summary>
-                            {t("动作要领与一键替换", "Instructions & quick swap")}
-                            <ChevronDown size={15} />
-                          </summary>
-                          {exercise && (
-                            <>
-                              <p>{exercise.instructions[locale]}</p>
-                              <p className="muted">{exercise.cautions[locale]}</p>
-                            </>
-                          )}
-                          {prescription.substitutes.length !== 0 && (
-                            <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                              <span className="muted text-xs font-semibold flex items-center gap-1">
-                                <Repeat2 size={14} /> {t("替换为：", "Swap to:")}
-                              </span>
-                              {prescription.substitutes.map(option => {
-                                const altName = catalogById.get(option.exerciseId)?.name[locale] ?? option.exerciseId;
-                                return preview ? (
-                                  <span key={option.exerciseId} className="pill-muted">
-                                    {altName}
-                                  </span>
-                                ) : (
-                                  <button
-                                    key={option.exerciseId}
-                                    type="button"
-                                    disabled={pending}
-                                    onClick={() => void swapExerciseInPlan(day.weekday, prescription.exerciseId, option.exerciseId)}
-                                    className="button secondary compact !min-h-[32px] !text-xs"
-                                  >
-                                    {altName}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </details>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </>
-            )}
+        {cycle ? (
+          <div
+            className="grid gap-2"
+            style={{ gridTemplateColumns: `repeat(${cycle.length}, minmax(0, 1fr))` }}
+            aria-label={t("选择循环训练日", "Choose a cycle day")}
+          >
+            {cycle.map((item) => {
+              const selected = item.dayNumber === activeCycleDay?.dayNumber;
+              return (
+                <button
+                  key={item.dayNumber}
+                  type="button"
+                  className="week-day-pill"
+                  data-testid={`plan-cycle-${item.dayNumber}`}
+                  aria-pressed={selected}
+                  onClick={() => setSelectedCycleDay(item.dayNumber)}
+                >
+                  <b>{t(`第 ${item.dayNumber} 练`, `Day ${item.dayNumber}`)}</b>
+                  <Dumbbell size={16} />
+                  <small className="truncate max-w-full px-1">{dayKindLabels[item.kind][locale]}</small>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="week-strip" aria-label={t("选择星期", "Choose a weekday")}>
+            {plan.days.map(item => (
+              <button
+                key={item.weekday}
+                type="button"
+                className="week-day-pill"
+                data-testid={`plan-day-${item.weekday}`}
+                aria-pressed={selectedWeekday === item.weekday}
+                onClick={() => setSelectedWeekday(item.weekday)}
+              >
+                <b>{locale === "zh" ? weekdayLabels[item.weekday].zh : weekdayLabels[item.weekday].en.slice(0, 3)}</b>
+                <span>{item.kind === "rest" ? <MoonStar size={16} /> : <Dumbbell size={16} />}</span>
+                <small>{dayKindLabels[item.kind][locale]}</small>
+              </button>
+            ))}
           </div>
         )}
+
+        <div className="stack">
+          <div className="screen-header">
+            <div>
+              <h3>{activeDayData.title}</h3>
+              {activeDayData.kind !== "rest" && (
+                <p className="inline-meta">
+                  <Clock3 size={15} />
+                  {t(`预计 ${Math.ceil(activeDayData.estimatedSeconds / 60)} 分钟`, `About ${Math.ceil(activeDayData.estimatedSeconds / 60)} min`)}
+                  <span>·</span>
+                  {t(`${activeDayData.exercises.length} 个动作`, `${activeDayData.exercises.length} exercises`)}
+                </p>
+              )}
+            </div>
+            {activeDayData.kind !== "rest" && !preview && !state.painPaused && !pendingSafetyId && (
+              <Link className="button primary" data-testid="start-selected-day" href={activeDayData.startHref}>
+                {t("开始这一练", "Start this session")}
+                <ArrowRight size={17} />
+              </Link>
+            )}
+          </div>
+
+          {activeDayData.kind === "rest" ? (
+            <div className="exercise-card text-center py-6">
+              <p className="muted">{warmupCues.rest[locale]}</p>
+            </div>
+          ) : (
+            <>
+              <div className="alert info text-xs sm:text-sm">
+                <Sparkles size={17} className="shrink-0 text-[var(--accent)]" />
+                <span>{warmupCues[activeDayData.kind][locale]}</span>
+              </div>
+
+              <ol className="exercise-card-list">
+                {activeDayData.exercises.map((prescription, idx) => {
+                  const exercise = catalogById.get(prescription.exerciseId);
+                  const unit = exercise?.mode === "perHand" ? t("kg / 单只", "kg / dumbbell") : t("kg", "kg");
+                  const advice = !preview && exercise
+                    ? getProgressionAdvice(prescription.exerciseId, prescription, exercise.mode, state.sessions)
+                    : null;
+                  const displayGrams = advice?.suggestedGrams ?? prescription.initialLoadGrams;
+                  const plates =
+                    exercise?.equipment.includes("barbell") && displayGrams !== null
+                      ? calculateBarbellPlates(displayGrams)
+                      : null;
+
+                  return (
+                    <li key={prescription.exerciseId} className="exercise-card">
+                      <div className="exercise-card-head">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="exercise-index-badge shrink-0">
+                            {String(idx + 1).padStart(2, "0")}
+                          </span>
+                          <div className="grid gap-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <strong className="text-base">{exercise?.name[locale] ?? prescription.exerciseId}</strong>
+                              {exercise && (
+                                <span className="pill-muted !py-0.5 !text-[11px]">
+                                  {exercise.kind === "compound" ? t("核心复合", "Compound") : t("孤立塑形", "Accessory")}
+                                </span>
+                              )}
+                              {advice?.action === "increaseLoad" && advice.suggestedGrams !== null && (
+                                <span className="pill !py-0.5 !text-[11px]">
+                                  <TrendingUp size={12} />
+                                  {t(`建议进阶 ${advice.suggestedGrams / 1000} kg`, `Try ${advice.suggestedGrams / 1000} kg`)}
+                                </span>
+                              )}
+                            </div>
+                            <div className="muted small flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+                              <span>{t(`休息 ${prescription.restSeconds} 秒`, `Rest ${prescription.restSeconds}s`)}</span>
+                              <span>
+                                {displayGrams === null
+                                  ? exercise?.mode === "bodyweight"
+                                    ? t("徒手", "Bodyweight")
+                                    : t("按余力试重", "Choose load using RIR")
+                                  : `${displayGrams / 1000} ${unit}`}
+                              </span>
+                              {plates && plates.length > 0 && (
+                                <span className="text-[var(--accent)] font-medium">
+                                  ({t(`每边 ${plates.join("+")} kg`, `${plates.join("+")} kg/side`)})
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="pill tabular-nums">
+                            {prescription.sets} × {prescription.reps.join("–")}
+                          </span>
+                          <span className="pill-muted tabular-nums">RIR {prescription.rir.join("–")}</span>
+                        </div>
+                      </div>
+
+                      <details>
+                        <summary>
+                          {t("动作要领与一键替换", "Instructions & quick swap")}
+                          <ChevronDown size={15} />
+                        </summary>
+                        {exercise && (
+                          <>
+                            <p>{exercise.instructions[locale]}</p>
+                            <p className="muted">{exercise.cautions[locale]}</p>
+                          </>
+                        )}
+                        {prescription.substitutes.length !== 0 && (
+                          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                            <span className="muted text-xs font-semibold flex items-center gap-1">
+                              <Repeat2 size={14} /> {t("替换为：", "Swap to:")}
+                            </span>
+                            {prescription.substitutes.map(option => {
+                              const altName = catalogById.get(option.exerciseId)?.name[locale] ?? option.exerciseId;
+                              return preview ? (
+                                <span key={option.exerciseId} className="pill-muted">
+                                  {altName}
+                                </span>
+                              ) : (
+                                <button
+                                  key={option.exerciseId}
+                                  type="button"
+                                  disabled={pending}
+                                  onClick={() => void swapExerciseInPlan(activeDayData.id, prescription.exerciseId, option.exerciseId)}
+                                  className="button secondary compact !min-h-[32px] !text-xs"
+                                >
+                                  {altName}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </details>
+                    </li>
+                  );
+                })}
+              </ol>
+            </>
+          )}
+        </div>
       </section>
 
       <div className="cols">
@@ -337,7 +389,7 @@ export function PlanOverview({
           <ReasonList reasons={plan.reasons} />
           <div className="divider" />
           <div>
-            <h3 className="text-sm font-bold mb-2">{t("本周肌群刺激热力图", "Weekly muscle stimulus map")}</h3>
+            <h3 className="text-sm font-bold mb-2">{t("每轮肌群刺激热力图", "Cycle muscle stimulus map")}</h3>
             <BodyMap locale={locale} mode="heatmap" volume={plan.volume} />
           </div>
         </section>
@@ -357,7 +409,7 @@ export function PlanOverview({
                   <div className="volume-bar-meta">
                     <span className="font-semibold">{muscleLabels[id][locale]}</span>
                     <span className="muted tabular-nums text-xs">
-                      {sets} {t("组", "sets")} · {freq} {t("天", "d")}
+                      {sets} {t("组", "sets")} · {freq} {t("练", "d")}
                     </span>
                   </div>
                   <div className="volume-bar-track" aria-hidden="true">

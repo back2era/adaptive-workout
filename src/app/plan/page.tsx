@@ -6,16 +6,9 @@ import { useApp } from "@/components/app-provider";
 import { PlanOverview } from "@/components/plan-view";
 import { catalog } from "@/data/catalog";
 import { localDate } from "@/domain/calendar";
-import { splitLabels } from "@/domain/labels";
+import { splitShortLabels } from "@/domain/labels";
 import { generatePlan } from "@/domain/planner";
-import type { SplitPreference, StoredPlan, TrainingProfile, Weekday } from "@/domain/types";
-
-const RECOMMENDED_DAYS: Record<number, Weekday[]> = {
-  2: [1, 4],
-  3: [1, 3, 5],
-  4: [1, 2, 4, 5],
-  5: [1, 2, 3, 5, 6],
-};
+import type { SplitPreference, StoredPlan, TrainingProfile } from "@/domain/types";
 
 export default function PlanPage() {
   const { state, ready, pending, pendingSafetyId, mutate, t } = useApp();
@@ -47,9 +40,9 @@ export default function PlanPage() {
     <section className="screen">
       <header className="screen-header">
         <div>
-          <span className="eyebrow">{t("每周训练", "WEEKLY TRAINING")}</span>
+          <span className="eyebrow">{t("分化循环", "TRAINING SPLIT")}</span>
           <h1>{t("训练计划", "Training plan")}</h1>
-          <p>{t("查看每周训练安排、肌群热力图，并随时在线微调。", "Review your weekly schedule, muscle map, and adjust anytime.")}</p>
+          <p>{t("按循环顺序自由开练，随时切换两/三/四/五分化或调整单次时长。", "Train through your split cycle in order—switch splits or duration anytime.")}</p>
         </div>
         {plan && (
           <Link href="/onboarding/" className="button secondary">
@@ -77,7 +70,7 @@ export default function PlanPage() {
             <ClipboardList size={22} />
           </span>
           <h2>{t("还没有训练计划", "No training plan yet")}</h2>
-          <p className="muted">{t("30 秒完成目标与场地选择，即刻生成你的专属一周计划。", "Complete the 30-second setup to generate your custom weekly plan.")}</p>
+          <p className="muted">{t("30 秒完成目标与场地选择，即刻生成你的专属分化计划。", "Complete the 30-second setup to generate your custom split plan.")}</p>
           <Link href="/onboarding/" className="button primary">
             {t("制定计划", "Build a plan")}
             <ArrowRight size={17} />
@@ -86,22 +79,22 @@ export default function PlanPage() {
       ) : (
         <>
           <section className="panel flex flex-wrap items-center justify-between gap-3 py-3.5 px-4">
-            <span className="text-xs font-bold text-[var(--muted)]">{t("即时微调计划：", "Quick adjust:")}</span>
+            <span className="text-xs font-bold text-[var(--muted)]">{t("切换分化 / 时长：", "Adjust split / time:")}</span>
             <div className="flex flex-wrap items-center gap-2">
-              {[2, 3, 4, 5].map(cnt => (
+              {(["auto", "twoSplit", "threeSplit", "fourSplit", "fiveSplit"] as SplitPreference[]).map(sp => (
                 <button
-                  key={cnt}
+                  key={sp}
                   type="button"
                   disabled={pending}
                   className="quick-pill !h-8"
-                  aria-pressed={plan.profile.maxDays === cnt}
-                  onClick={() => void quickAdjust({ maxDays: cnt, days: RECOMMENDED_DAYS[cnt] })}
+                  aria-pressed={(plan.profile.splitPreference ?? "auto") === sp}
+                  onClick={() => void quickAdjust({ splitPreference: sp })}
                 >
-                  {cnt}{t("天", "d")}
+                  {sp === "auto" ? t("智能", "Auto") : splitShortLabels[sp as keyof typeof splitShortLabels].title[locale]}
                 </button>
               ))}
               <span className="text-[var(--line)]">|</span>
-              {[25, 45, 60].map(m => (
+              {[30, 45, 60, 75].map(m => (
                 <button
                   key={m}
                   type="button"
@@ -111,19 +104,6 @@ export default function PlanPage() {
                   onClick={() => void quickAdjust({ minutes: m })}
                 >
                   {m}{t("分", "m")}
-                </button>
-              ))}
-              <span className="text-[var(--line)]">|</span>
-              {(["auto", "full", "upperLower", "ppl"] as SplitPreference[]).map(sp => (
-                <button
-                  key={sp}
-                  type="button"
-                  disabled={pending}
-                  className="quick-pill !h-8"
-                  aria-pressed={(plan.profile.splitPreference ?? "auto") === sp}
-                  onClick={() => void quickAdjust({ splitPreference: sp })}
-                >
-                  {splitLabels[sp][locale]}
                 </button>
               ))}
             </div>

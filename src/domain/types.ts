@@ -5,7 +5,15 @@ export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type Goal = "strength" | "muscle" | "fatLoss" | "fitness";
 export type ExperienceLevel = "beginner" | "intermediate" | "advanced";
 export type EquipmentPreset = "bodyweight" | "homeDumbbell" | "gym" | "custom";
-export type SplitPreference = "auto" | "full" | "upperLower" | "ppl";
+export type SplitPreference =
+  | "auto"
+  | "twoSplit"
+  | "threeSplit"
+  | "fourSplit"
+  | "fiveSplit"
+  | "full"
+  | "upperLower"
+  | "ppl";
 export type EquipmentId =
   | "dumbbell"
   | "band"
@@ -128,9 +136,33 @@ export interface ExercisePrescription {
   substitutes: SubstitutePrescription[];
 }
 
+export type DayKind =
+  | "rest"
+  | "full"
+  | "upper"
+  | "lower"
+  | "push"
+  | "pull"
+  | "legs"
+  | "chest"
+  | "back"
+  | "shoulders"
+  | "arms"
+  | "chestTriceps"
+  | "backBiceps"
+  | "legsShoulders"
+  | "shouldersArms";
+
 export interface PlanDay {
   weekday: Weekday;
-  kind: "rest" | "full" | "upper" | "lower" | "push" | "pull" | "legs";
+  kind: DayKind;
+  estimatedSeconds: number;
+  exercises: ExercisePrescription[];
+}
+
+export interface SplitCycleDay {
+  dayNumber: number;
+  kind: Exclude<DayKind, "rest">;
   estimatedSeconds: number;
   exercises: ExercisePrescription[];
 }
@@ -141,8 +173,9 @@ export interface PlanDraft {
   asOfDate: string;
   profile: TrainingProfile;
   tier: "conservative" | "standard";
-  split: "full" | "upperLower" | "ppl";
+  split: "full" | "upperLower" | "ppl" | "twoSplit" | "threeSplit" | "fourSplit" | "fiveSplit";
   days: PlanDay[];
+  cycle?: SplitCycleDay[];
   volume: Record<MuscleId, { sets: number; frequency: number }>;
   reasons: PlanReason[];
   gaps: PatternId[];
@@ -187,6 +220,7 @@ export interface WorkoutSession {
   planId: string;
   planRevision: number;
   weekday: Weekday;
+  cycleDayNumber?: number;
   startedAt: string;
   endedAt: string | null;
   status: "inProgress" | "completed" | "stopped";
