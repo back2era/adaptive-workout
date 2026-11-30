@@ -1,6 +1,6 @@
 # Adaptive Workout · 项目审视 / Repository Review
 
-[中文](#中文) · [English](#english) · [README](../README.md)
+[中文](#中文) · [English](#english) · [README](../README.md) · [简体中文 README](../README.zh-CN.md)
 
 ## GitHub About
 
