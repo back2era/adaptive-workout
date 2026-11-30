@@ -45,6 +45,27 @@ function optionalNumber(value: string, min: number, max: number): number | null 
   return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : null;
 }
 
+function defaultSetFields(
+  activeExercise: SessionExercise | undefined,
+  previousWorkSet: SetLog | undefined,
+  hintGrams: number | null,
+  lastReps: number | null | undefined,
+): SetDraftFields {
+  if (!activeExercise) return emptySetFields;
+  const targetDefaultReps = Math.floor((activeExercise.reps[0] + activeExercise.reps[1]) / 2);
+  const defaultReps = previousWorkSet?.reps ?? lastReps ?? targetDefaultReps;
+  const bandLabel = previousWorkSet?.load?.mode === 'band' ? previousWorkSet.load.label ?? '' : '';
+  return {
+    kilograms: hintGrams !== null ? String(hintGrams / 1000) : '',
+    band: bandLabel,
+    reps: String(defaultReps),
+    rir: previousWorkSet?.rir !== null && previousWorkSet?.rir !== undefined ? String(previousWorkSet.rir) : '',
+    fatigue: '',
+    notes: '',
+    isWarmup: false,
+  };
+}
+
 function formatRest(seconds: number) {
   const m = Math.floor(seconds / 60);
   const s = String(seconds % 60).padStart(2, '0');
@@ -131,8 +152,10 @@ export function WorkoutScreen() {
   const setIndex = activeExercise ? savedWorkSets(activeExercise.exerciseId) + 1 : 0;
   const logIndex = activeExercise ? totalLoggedForExercise(activeExercise.exerciseId) + 1 : 0;
   const entryKey = session && activeExercise ? [session.id, activeExercise.exerciseId, logIndex].join(':') : '';
-  const fields = entry.key === entryKey ? entry.fields : emptySetFields;
 
+  const previousWorkSet = activeExercise
+    ? session?.sets.slice().reverse().find((set) => set.exerciseId === activeExercise.exerciseId && !set.isWarmup && set.status === 'completed')
+    : undefined;
   const previousLoad = activeExercise
     ? session?.sets.slice().reverse().find((set) => set.exerciseId === activeExercise.exerciseId && !set.isWarmup && set.load)?.load
     : null;
@@ -142,6 +165,8 @@ export function WorkoutScreen() {
     ? getProgressionAdvice(activeExercise.exerciseId, activeExercise, activeDetails.mode, state.sessions)
     : null;
   const hintGrams = previousGrams ?? progression?.suggestedGrams ?? activeExercise?.initialLoadGrams ?? null;
+  const defaultFields = defaultSetFields(activeExercise, previousWorkSet, hintGrams, progression?.lastReps);
+  const fields = entry.key === entryKey ? entry.fields : defaultFields;
   const names = weekdayNames[state.locale];
 
   async function startWorkout() {

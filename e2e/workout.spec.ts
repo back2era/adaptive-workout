@@ -192,3 +192,17 @@ test('concurrent tabs cannot overwrite or duplicate the same set', async ({ page
   await page.reload();
   await expect(page.getByTestId('workout-progress')).toContainText('1/');
 });
+
+test('pre-fills previous weight and reps on subsequent sets so confirming needs no retyping', async ({ page }) => {
+  await openWorkout(page);
+  const weight = page.getByTestId('set-weight');
+  if (await weight.isVisible()) await weight.fill('20');
+  await page.getByTestId('set-reps').fill('10');
+  await page.getByTestId('save-set').click();
+  await expect(page.getByTestId('workout-progress')).toContainText('1/');
+
+  if (await weight.isVisible()) await expect(weight).toHaveValue('20');
+  await expect(page.getByTestId('set-reps')).toHaveValue('10');
+  await page.getByTestId('save-set').click();
+  await expect(page.getByTestId('workout-progress')).toContainText('2/');
+});
