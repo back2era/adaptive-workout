@@ -76,4 +76,4 @@ Screenshots show the current app with workouts logged in a disposable demo profi
 
 ### Mobile set logging
 
-[![Mobile set logging and the rest timer in English dark mode.](docs/screenshots/workout-mobile.jpg)](docs/screenshots/workout-mobile.jpg)
+<a href="docs/screenshots/workout-mobile.jpg"><img src="docs/screenshots/workout-mobile.jpg" width="360" alt="An iPhone-sized workout screen showing weight, reps, and the Save set button."></a>

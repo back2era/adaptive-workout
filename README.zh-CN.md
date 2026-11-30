@@ -76,4 +76,4 @@ npm run test:e2e
 
 ### 移动端逐组记录
 
-[![英文深色模式下的训练记录页，包含组次输入和休息计时。](docs/screenshots/workout-mobile.jpg)](docs/screenshots/workout-mobile.jpg)
+<a href="docs/screenshots/workout-mobile.jpg"><img src="docs/screenshots/workout-mobile.jpg" width="360" alt="按 iPhone 屏幕尺寸截取的训练记录页，显示重量、次数和保存按钮。"></a>
