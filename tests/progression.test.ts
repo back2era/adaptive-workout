@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { catalog } from '../src/data/catalog';
+import { getSplitBlueprint } from '../src/domain/blueprints';
 import { generatePlan } from '../src/domain/planner';
 import { calculateBarbellPlates, getProgressionAdvice } from '../src/domain/progression';
 import type { ExercisePrescription, TrainingProfile, WorkoutSession } from '../src/domain/types';
@@ -65,13 +66,64 @@ describe('split cycle and progression engine', () => {
     const chestDay = result.plan.cycle?.find((c) => c.kind === 'chestTriceps');
     expect(chestDay).toBeDefined();
     const ids = chestDay!.exercises.map((e) => e.exerciseId);
-    expect(ids).toContain('barbell-bench-press');
-    expect(ids).toContain('dumbbell-incline-press');
-    expect(ids).not.toContain('dumbbell-bench-press');
+    expect(ids).toEqual([
+      'barbell-bench-press',
+      'dumbbell-incline-press',
+      'cable-chest-fly',
+      'cable-triceps-pushdown',
+      'dumbbell-overhead-triceps',
+    ]);
+    expect(chestDay!.exercises[0].substitutes[0]?.exerciseId).toBe('dumbbell-bench-press');
     const kinds = ids.map((id) => catalog.exercises.find((e) => e.id === id)!.kind);
     const firstIso = kinds.indexOf('isolation');
     const lastCompound = kinds.lastIndexOf('compound');
     if (firstIso !== -1) expect(lastCompound).toBeLessThan(firstIso);
+  });
+
+  test('falls back deterministically by equipment chain and preserves primary lifts under tight time limits', () => {
+    const homeResult = generatePlan(
+      { profile: { ...baseProfile, equipment: ['dumbbell', 'bench'] }, asOfDate: '2026-11-30' },
+      catalog,
+    );
+    expect(homeResult.status).toBe('ready');
+    if (homeResult.status !== 'blocked') {
+      const homeChest = homeResult.plan.cycle?.find((c) => c.kind === 'chestTriceps');
+      expect(homeChest?.exercises.map((e) => e.exerciseId)).toEqual([
+        'dumbbell-bench-press',
+        'dumbbell-incline-press',
+        'push-up',
+        'dumbbell-overhead-triceps',
+      ]);
+    }
+
+    const shortResult = generatePlan(
+      { profile: { ...baseProfile, minutes: 30 }, asOfDate: '2026-11-30' },
+      catalog,
+    );
+    expect(shortResult.status).toBe('ready');
+    if (shortResult.status !== 'blocked') {
+      const shortChest = shortResult.plan.cycle?.find((c) => c.kind === 'chestTriceps');
+      const shortIds = shortChest!.exercises.map((e) => e.exerciseId);
+      expect(shortIds[0]).toBe('barbell-bench-press');
+      expect(shortIds[1]).toBe('dumbbell-incline-press');
+    }
+  });
+
+  test('references only existing catalog exercise IDs across all curated blueprints', () => {
+    const validIds = new Set(catalog.exercises.map((e) => e.id));
+    for (const split of ['twoSplit', 'threeSplit', 'fourSplit', 'fiveSplit'] as const) {
+      for (const includeCore of [false, true]) {
+        const blueprint = getSplitBlueprint(split, includeCore);
+        for (const day of blueprint) {
+          for (const slot of day.slots) {
+            expect(slot.chain.length).toBeGreaterThan(0);
+            for (const id of slot.chain) {
+              expect(validIds.has(id)).toBe(true);
+            }
+          }
+        }
+      }
+    }
   });
 
   test('prioritizes barbell bench press, back squat, RDL, and barbell row for a 4-month gym lifter', () => {

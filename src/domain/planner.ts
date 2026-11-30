@@ -1,3 +1,4 @@
+import { getSplitBlueprint, type BlueprintSlot, type SplitKind } from './blueprints';
 import { defaultRules, type TrainingRules } from './rules';
 import type {
   Benchmark, DayKind, Exercise, ExerciseCatalog, ExercisePrescription, MuscleId, PatternId,
@@ -6,7 +7,7 @@ import type {
 
 type Tier = PlanDraft['tier'];
 type TrainingDayKind = Exclude<DayKind, 'rest'>;
-type WorkingExercise = { exercise: Exercise; prescription: ExercisePrescription };
+type WorkingExercise = { exercise: Exercise; prescription: ExercisePrescription; substituteChain?: readonly string[] };
 type WorkingDay = { weekday: Weekday; kind: TrainingDayKind; items: WorkingExercise[] };
 
 const muscles = ['quads', 'glutes', 'hamstrings', 'chest', 'back', 'shoulders', 'biceps', 'triceps', 'core', 'calves'] as const;
@@ -231,100 +232,8 @@ function targetSets(muscle: MuscleId, profile: TrainingProfile, tier: Tier, rule
 }
 
 // =====================================================================
-// New Split-Cycle Engine (twoSplit, threeSplit, fourSplit, fiveSplit)
+// Curated Split-Cycle Engine (Authoritative Blueprint + Fallback Chains)
 // =====================================================================
-type SplitKind = 'twoSplit' | 'threeSplit' | 'fourSplit' | 'fiveSplit';
-
-type SlotMatcher = (exercise: Exercise) => boolean;
-type SlotSpec = SlotMatcher | SlotMatcher[];
-
-interface SplitDayTemplate {
-  kind: TrainingDayKind;
-  slots: SlotSpec[];
-}
-
-function getSplitTemplates(split: SplitKind, includeCore: boolean): SplitDayTemplate[] {
-  const flatChest: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'compound' && !e.id.includes('incline');
-  const inclineChest: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'compound' && e.id.includes('incline');
-  const machineChest: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'compound' && e.equipment.includes('chestPress');
-  const chestIso: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.kind === 'isolation';
-  const pushupFallback: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'chest' && e.equipment.length === 0;
-
-  const freeRow: SlotMatcher = (e) => e.pattern === 'pull' && !e.id.includes('pulldown') && !e.id.includes('seated-row');
-  const verticalPull: SlotMatcher = (e) => e.pattern === 'pull' && e.id.includes('pulldown');
-  const seatedRow: SlotMatcher = (e) => e.pattern === 'pull' && e.id.includes('seated-row');
-  const anyPull: SlotMatcher = (e) => e.pattern === 'pull';
-
-  const ohp: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'shoulders' && !e.id.includes('seated');
-  const seatedOhp: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'shoulders' && e.id.includes('seated');
-  const anyOhp: SlotMatcher = (e) => e.pattern === 'push' && e.volumeMuscle === 'shoulders';
-  const lateralOnly: SlotMatcher = (e) => e.pattern === 'shoulders' && e.id.includes('lateral');
-  const rearDeltOnly: SlotMatcher = (e) => e.pattern === 'shoulders' && (e.id.includes('rear') || e.id.includes('face-pull'));
-
-  const biceps: SlotMatcher = (e) => e.pattern === 'arms' && e.volumeMuscle === 'biceps';
-  const triceps: SlotMatcher = (e) => e.pattern === 'arms' && e.volumeMuscle === 'triceps';
-
-  const primarySquat: SlotMatcher = (e) => e.pattern === 'squat' && !e.unilateral && !e.equipment.includes('legPress');
-  const secondaryLegQuad: SlotMatcher = (e) => e.pattern === 'squat' && (e.unilateral || e.equipment.includes('legPress'));
-  const anySquat: SlotMatcher = (e) => e.pattern === 'squat';
-  const hinge: SlotMatcher = (e) => e.pattern === 'hinge' && e.volumeMuscle === 'hamstrings';
-  const gluteHip: SlotMatcher = (e) => e.pattern === 'hinge' && e.volumeMuscle === 'glutes';
-  const legCurl: SlotMatcher = (e) => e.pattern === 'kneeFlexion';
-  const calf: SlotMatcher = (e) => e.pattern === 'calf';
-  const coreSlot: SlotMatcher = (e) => e.pattern === 'core';
-
-  if (split === 'twoSplit') {
-    return [
-      { kind: 'upper', slots: [flatChest, [freeRow, anyPull], anyOhp, [verticalPull, seatedRow, anyPull], triceps, biceps] },
-      {
-        kind: 'lower',
-        slots: includeCore
-          ? [[primarySquat, anySquat], hinge, [secondaryLegQuad, gluteHip], legCurl, coreSlot, calf]
-          : [[primarySquat, anySquat], hinge, [secondaryLegQuad, gluteHip], legCurl, calf],
-      },
-    ];
-  }
-  if (split === 'threeSplit') {
-    // 经典三分化：胸（平板+上斜+夹胸+三头）/ 背（自由划船+下拉+坐姿划船+后束+二头）/ 腿（深蹲+硬拉+单腿/腿举+肩+提踵）
-    return [
-      { kind: 'chestTriceps', slots: [flatChest, [inclineChest, machineChest], [chestIso, machineChest, pushupFallback], triceps, triceps] },
-      { kind: 'backBiceps', slots: [[freeRow, anyPull], [verticalPull, anyPull], [seatedRow, anyPull], rearDeltOnly, biceps, biceps] },
-      {
-        kind: 'legsShoulders',
-        slots: includeCore
-          ? [[primarySquat, anySquat], hinge, anyOhp, [secondaryLegQuad, legCurl], coreSlot, lateralOnly]
-          : [[primarySquat, anySquat], hinge, anyOhp, [secondaryLegQuad, legCurl], lateralOnly, calf],
-      },
-    ];
-  }
-  if (split === 'fourSplit') {
-    // 四分化：胸 / 背 / 肩臂 / 腿
-    return [
-      { kind: 'chest', slots: [flatChest, inclineChest, [machineChest, pushupFallback], chestIso] },
-      { kind: 'back', slots: [[freeRow, anyPull], verticalPull, [seatedRow, anyPull], rearDeltOnly] },
-      { kind: 'shouldersArms', slots: [anyOhp, lateralOnly, rearDeltOnly, biceps, triceps, biceps] },
-      {
-        kind: 'legs',
-        slots: includeCore
-          ? [[primarySquat, anySquat], hinge, [secondaryLegQuad, gluteHip], legCurl, coreSlot, calf]
-          : [[primarySquat, anySquat], hinge, [secondaryLegQuad, gluteHip], legCurl, calf],
-      },
-    ];
-  }
-  // fiveSplit：胸 / 背 / 肩 / 手臂 / 腿
-  return [
-    { kind: 'chest', slots: [flatChest, inclineChest, [machineChest, pushupFallback], chestIso] },
-    { kind: 'back', slots: [[freeRow, anyPull], verticalPull, [seatedRow, anyPull], anyPull, rearDeltOnly] },
-    { kind: 'shoulders', slots: [[ohp, anyOhp], seatedOhp, lateralOnly, lateralOnly, rearDeltOnly] },
-    { kind: 'arms', slots: [biceps, triceps, biceps, triceps, biceps] },
-    {
-      kind: 'legs',
-      slots: includeCore
-        ? [[primarySquat, anySquat], hinge, [secondaryLegQuad, gluteHip], legCurl, coreSlot, calf]
-        : [[primarySquat, anySquat], hinge, [secondaryLegQuad, gluteHip], legCurl, calf],
-    },
-  ];
-}
 
 function resolveSmartSplit(profile: TrainingProfile, candidates: Exercise[], tier: Tier): SplitKind | 'legacy' {
   const pref = profile.splitPreference;
@@ -346,6 +255,32 @@ function resolveSmartSplit(profile: TrainingProfile, candidates: Exercise[], tie
   return 'threeSplit';
 }
 
+function buildBlueprintItems(
+  picked: { slotIndex: number; slot: BlueprintSlot; exercise: Exercise }[],
+  defaultSets: number,
+  tier: Tier,
+  profile: TrainingProfile,
+  evaluationDay: number,
+  rules: TrainingRules,
+): WorkingExercise[] {
+  const ordered = [...picked].sort(
+    (a, b) => Number(b.exercise.kind === 'compound') - Number(a.exercise.kind === 'compound') || a.slotIndex - b.slotIndex,
+  );
+  return ordered.map(({ slot, exercise }, idx) => ({
+    exercise,
+    substituteChain: slot.chain,
+    prescription: prescribe(
+      exercise,
+      defaultSets,
+      idx === 0 && exercise.kind === 'compound' && profile.goal === 'strength',
+      tier,
+      profile,
+      evaluationDay,
+      rules,
+    ),
+  }));
+}
+
 function buildSplitCycle(
   split: SplitKind,
   candidates: Exercise[],
@@ -355,54 +290,61 @@ function buildSplitCycle(
   rules: TrainingRules,
 ): { cycle: SplitCycleDay[]; week: WorkingDay[] } | undefined {
   const includeCore = profile.priorityMuscles.includes('core');
-  const templates = getSplitTemplates(split, includeCore);
+  const blueprint = getSplitBlueprint(split, includeCore);
+  const candidateById = new Map(candidates.map((ex) => [ex.id, ex]));
   const timeLimit = profile.minutes * 60;
   const maxExercises = profile.minutes >= 60 ? 6 : profile.minutes >= 45 ? 5 : 4;
   const defaultSets = tier === 'standard' ? 3 : 2;
 
   const builtDays: { kind: TrainingDayKind; items: WorkingExercise[] }[] = [];
 
-  for (const template of templates) {
-    const chosen: Exercise[] = [];
-    for (const slot of template.slots) {
-      if (chosen.length >= maxExercises) break;
-      const matchers = Array.isArray(slot) ? slot : [slot];
-      let pick: Exercise | undefined;
-      for (const matcher of matchers) {
-        pick = candidates.find((ex) => matcher(ex) && !chosen.some((c) => c.id === ex.id));
-        if (pick) break;
-      }
-      if (!pick) continue;
-      const orderedPreview = [...chosen, pick].sort((a, b) => Number(b.kind === 'compound') - Number(a.kind === 'compound'));
-      const testItems: WorkingExercise[] = orderedPreview.map((ex, idx) => ({
-        exercise: ex,
-        prescription: prescribe(ex, defaultSets, idx === 0 && ex.kind === 'compound' && profile.goal === 'strength', tier, profile, evaluationDay, rules),
-      }));
-      if (estimateSeconds(testItems, rules) <= timeLimit || chosen.length < 2) {
-        chosen.push(pick);
-      }
-    }
+  for (const template of blueprint) {
+    const picked: { slotIndex: number; slot: BlueprintSlot; exercise: Exercise }[] = [];
+    const prioritizedSlots = template.slots
+      .map((slot, slotIndex) => ({ slot, slotIndex }))
+      .sort((a, b) => b.slot.importance - a.slot.importance || a.slotIndex - b.slotIndex);
 
-    if (chosen.length === 0) return undefined;
-
-    const orderedChosen = [...chosen].sort((a, b) => Number(b.kind === 'compound') - Number(a.kind === 'compound'));
-    const items: WorkingExercise[] = orderedChosen.map((ex, idx) => ({
-      exercise: ex,
-      prescription: prescribe(ex, defaultSets, idx === 0 && ex.kind === 'compound' && profile.goal === 'strength', tier, profile, evaluationDay, rules),
-    }));
-
-    // Scale up compound sets to 4 if user has plenty of time or prioritized muscle
-    for (const item of items) {
-      if (item.prescription.sets >= 4) continue;
-      const isMainOrPriority = item === items[0] || profile.priorityMuscles.includes(item.exercise.volumeMuscle);
-      if (!isMainOrPriority) continue;
-      item.prescription.sets += 1;
-      if (estimateSeconds(items, rules) > timeLimit) {
-        item.prescription.sets -= 1;
+    for (const { slot, slotIndex } of prioritizedSlots) {
+      if (picked.length >= maxExercises) break;
+      const pickedIds = new Set(picked.map((p) => p.exercise.id));
+      const resolvedId = slot.chain.find((id) => candidateById.has(id) && !pickedIds.has(id));
+      if (!resolvedId) continue;
+      const pick = candidateById.get(resolvedId)!;
+      const testItems = buildBlueprintItems(
+        [...picked, { slotIndex, slot, exercise: pick }],
+        defaultSets,
+        tier,
+        profile,
+        evaluationDay,
+        rules,
+      );
+      if (estimateSeconds(testItems, rules) <= timeLimit || picked.length < 2) {
+        picked.push({ slotIndex, slot, exercise: pick });
       }
     }
 
-    // Scale down sets cleanly if even minimal items exceed tight 25-min sessions
+    if (picked.length === 0) return undefined;
+
+    const orderedPicked = [...picked].sort(
+      (a, b) => Number(b.exercise.kind === 'compound') - Number(a.exercise.kind === 'compound') || a.slotIndex - b.slotIndex,
+    );
+    const items = buildBlueprintItems(orderedPicked, defaultSets, tier, profile, evaluationDay, rules);
+
+    // Scale up compound sets to 4 on blueprint anchor lifts or user-prioritized muscles when time permits
+    if (tier === 'standard') {
+      items.forEach((item, idx) => {
+        if (item.prescription.sets >= 4) return;
+        const slotPreferred = orderedPicked[idx]?.slot.preferredSets ?? 3;
+        const isMainOrPriority = idx === 0 || slotPreferred >= 4 || profile.priorityMuscles.includes(item.exercise.volumeMuscle);
+        if (!isMainOrPriority) return;
+        item.prescription.sets += 1;
+        if (estimateSeconds(items, rules) > timeLimit) {
+          item.prescription.sets -= 1;
+        }
+      });
+    }
+
+    // Scale down sets cleanly if even minimal items exceed tight sessions
     while (items.some((i) => i.prescription.sets > 2) && estimateSeconds(items, rules) > timeLimit) {
       const target = [...items].reverse().find((i) => i.prescription.sets > 2);
       if (!target) break;
@@ -589,10 +531,19 @@ function withSubstitutes(day: WorkingDay, candidates: Exercise[], profile: Train
   let unreservedSeconds = profile.minutes * 60 - seconds;
   const reservedIds = new Set(day.items.map((item) => item.exercise.id));
   const exercises = day.items.map((item) => {
-    const { exercise, prescription } = item;
+    const { exercise, prescription, substituteChain } = item;
     let largestExtraSeconds = 0;
     const alternatives: ExercisePrescription['substitutes'] = [];
-    for (const candidate of candidates) {
+    const orderedCandidates = substituteChain
+      ? [...candidates].sort((left, right) => {
+          const leftIdx = substituteChain.indexOf(left.id);
+          const rightIdx = substituteChain.indexOf(right.id);
+          const leftRank = leftIdx === -1 ? Number.MAX_SAFE_INTEGER : leftIdx;
+          const rightRank = rightIdx === -1 ? Number.MAX_SAFE_INTEGER : rightIdx;
+          return leftRank - rightRank;
+        })
+      : candidates;
+    for (const candidate of orderedCandidates) {
       if (reservedIds.has(candidate.id) || !exercise.substitutes.includes(candidate.id) ||
         candidate.pattern !== exercise.pattern || candidate.volumeMuscle !== exercise.volumeMuscle ||
         candidate.kind !== exercise.kind) continue;
