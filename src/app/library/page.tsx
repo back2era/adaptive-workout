@@ -3,6 +3,7 @@
 import { ChevronDown, Dumbbell, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useApp } from '@/components/app-provider';
+import { BodyMap } from '@/components/body-map';
 import { catalog } from '@/data/catalog';
 import { equipmentLabels, muscleLabels, patternLabels } from '@/domain/labels';
 import type { EquipmentId, Exercise, MuscleId } from '@/domain/types';
@@ -61,66 +62,77 @@ export default function ExerciseLibraryPage() {
         <div>
           <span className="eyebrow">{t('动作指南', 'Movement guide')}</span>
           <h1>{t('动作库', 'Exercise library')}</h1>
-          <p className="muted">{t('按肌群和器械查找动作，了解怎么练以及可以用什么替换。', 'Find exercises by muscle or equipment, then see how they work and what you can swap in.')}</p>
+          <p className="muted">{t('点击人体肌群图或按器械筛选动作，查看动作要领与替换选项。', 'Tap the body map or filter by equipment to inspect technique and alternatives.')}</p>
         </div>
       </header>
 
-      <div className="panel stack">
-        <label className="field">
-          <span>{t('搜索动作', 'Search exercises')}</span>
-          <div className="relative">
-            <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" aria-hidden="true" />
-            <input
-              type="search"
-              data-testid="exercise-search"
-              className="!pl-10"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('搜索中英文动作名或肌群', 'Search an English or Chinese name or a muscle')}
-            />
-          </div>
-        </label>
+      <div className="panel grid gap-5 lg:grid-cols-[1.35fr_0.9fr] items-center">
+        <div className="stack">
+          <label className="field">
+            <span>{t('搜索动作', 'Search exercises')}</span>
+            <div className="relative">
+              <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" aria-hidden="true" />
+              <input
+                type="search"
+                data-testid="exercise-search"
+                className="!pl-10"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t('搜索中英文动作名或肌群', 'Search an English or Chinese name or a muscle')}
+              />
+            </div>
+          </label>
 
-        {/* Quick Muscle Filter Chips */}
-        <div className="flex flex-wrap gap-1.5" aria-label={t('快速按肌群筛选', 'Quick muscle filter')}>
-          <button
-            type="button"
-            className="quick-pill !rounded-full"
-            aria-pressed={muscle === ''}
-            onClick={() => setMuscle('')}
-          >
-            {t('全部', 'All')}
-          </button>
-          {muscles.map((id) => (
+          {/* Quick Muscle Filter Chips */}
+          <div className="flex flex-wrap gap-1.5" aria-label={t('快速按肌群筛选', 'Quick muscle filter')}>
             <button
-              key={id}
               type="button"
               className="quick-pill !rounded-full"
-              aria-pressed={muscle === id}
-              onClick={() => setMuscle(muscle === id ? '' : id)}
+              aria-pressed={muscle === ''}
+              onClick={() => setMuscle('')}
             >
-              {muscleLabels[id][locale]}
+              {t('全部', 'All')}
             </button>
-          ))}
+            {muscles.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="quick-pill !rounded-full"
+                aria-pressed={muscle === id}
+                onClick={() => setMuscle(muscle === id ? '' : id)}
+              >
+                {muscleLabels[id][locale]}
+              </button>
+            ))}
+          </div>
+
+          <div className="cols">
+            <label className="field">
+              <span>{t('肌群', 'Muscle')}</span>
+              <select data-testid="exercise-muscle" value={muscle} onChange={(event) => setMuscle(event.target.value as MuscleId | '')}>
+                <option value="">{t('全部肌群', 'All muscles')}</option>
+                {muscles.map((id) => <option key={id} value={id}>{muscleLabels[id][locale]}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>{t('器械', 'Equipment')}</span>
+              <select data-testid="exercise-equipment" value={selectedGear} onChange={(event) => setGear(event.target.value as typeof gear)}>
+                <option value="">{t('全部器械', 'All equipment')}</option>
+                <option value="none">{t('徒手', 'Bodyweight')}</option>
+                {!!state.profile && <option value="mine">{t('适合我的器械', 'Fits my equipment')}</option>}
+                {equipment.map((id) => <option key={id} value={id}>{equipmentLabels[id][locale]}</option>)}
+              </select>
+            </label>
+          </div>
         </div>
 
-        <div className="cols">
-          <label className="field">
-            <span>{t('肌群', 'Muscle')}</span>
-            <select data-testid="exercise-muscle" value={muscle} onChange={(event) => setMuscle(event.target.value as MuscleId | '')}>
-              <option value="">{t('全部肌群', 'All muscles')}</option>
-              {muscles.map((id) => <option key={id} value={id}>{muscleLabels[id][locale]}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>{t('器械', 'Equipment')}</span>
-            <select data-testid="exercise-equipment" value={selectedGear} onChange={(event) => setGear(event.target.value as typeof gear)}>
-              <option value="">{t('全部器械', 'All equipment')}</option>
-              <option value="none">{t('徒手', 'Bodyweight')}</option>
-              {!!state.profile && <option value="mine">{t('适合我的器械', 'Fits my equipment')}</option>}
-              {equipment.map((id) => <option key={id} value={id}>{equipmentLabels[id][locale]}</option>)}
-            </select>
-          </label>
+        <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3">
+          <BodyMap
+            locale={locale}
+            mode="select"
+            selected={muscle ? [muscle] : []}
+            onToggle={(id) => setMuscle(muscle === id ? '' : id)}
+          />
         </div>
       </div>
 

@@ -1,9 +1,10 @@
 'use client';
 
-import { Activity, AlertTriangle, ArrowRight, Check, ChevronDown, Clock3, Dumbbell, Repeat2, Timer } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, Check, ChevronDown, Clock3, Dumbbell, Repeat2, Timer, TrendingUp } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { catalog } from '../data/catalog';
+import { getProgressionAdvice } from '../domain/progression';
 import type {
   SessionExercise,
   SetLog,
@@ -86,16 +87,26 @@ export function WorkoutScreen() {
   )[0];
   const selectedDay = availableDays.find((day) => day.weekday === requestedDay) ?? nextDay;
   const session = state.sessions.find((item) => item.status === 'inProgress');
-  const savedSets = (exerciseId: string) => session?.sets.filter((set) => set.exerciseId === exerciseId).length ?? 0;
-  const activeExercise = session?.exercises.find((exercise) => savedSets(exercise.exerciseId) < exercise.sets);
-  const setIndex = activeExercise ? savedSets(activeExercise.exerciseId) + 1 : 0;
-  const entryKey = session && activeExercise ? [session.id, activeExercise.exerciseId, setIndex].join(':') : '';
+  const savedWorkSets = (exerciseId: string) =>
+    session?.sets.filter((set) => set.exerciseId === exerciseId && !set.isWarmup).length ?? 0;
+  const totalLoggedForExercise = (exerciseId: string) =>
+    session?.sets.filter((set) => set.exerciseId === exerciseId).length ?? 0;
+
+  const activeExercise = session?.exercises.find((exercise) => savedWorkSets(exercise.exerciseId) < exercise.sets);
+  const setIndex = activeExercise ? savedWorkSets(activeExercise.exerciseId) + 1 : 0;
+  const logIndex = activeExercise ? totalLoggedForExercise(activeExercise.exerciseId) + 1 : 0;
+  const entryKey = session && activeExercise ? [session.id, activeExercise.exerciseId, logIndex].join(':') : '';
   const fields = entry.key === entryKey ? entry.fields : emptySetFields;
+
   const previousLoad = activeExercise
-    ? session?.sets.slice().reverse().find((set) => set.exerciseId === activeExercise.exerciseId && set.load)?.load
+    ? session?.sets.slice().reverse().find((set) => set.exerciseId === activeExercise.exerciseId && !set.isWarmup && set.load)?.load
     : null;
   const previousGrams = previousLoad && 'grams' in previousLoad ? previousLoad.grams : null;
-  const hintGrams = previousGrams ?? activeExercise?.initialLoadGrams ?? null;
+  const activeDetails = activeExercise ? exercisesById.get(activeExercise.exerciseId) : null;
+  const progression = activeExercise && activeDetails
+    ? getProgressionAdvice(activeExercise.exerciseId, activeExercise, activeDetails.mode, state.sessions)
+    : null;
+  const hintGrams = previousGrams ?? progression?.suggestedGrams ?? activeExercise?.initialLoadGrams ?? null;
   const names = weekdayNames[state.locale];
 
   async function startWorkout() {
@@ -139,15 +150,16 @@ export function WorkoutScreen() {
     }
     const log: SetLog = {
       exerciseId: activeExercise.exerciseId,
-      setIndex,
+      setIndex: logIndex,
       load: status === 'skipped' ? null : actualLoad,
       reps: status === 'skipped' ? null : reps,
       rir: status === 'skipped' ? null : optionalNumber(fields.rir, 0, 5),
       fatigue: optionalNumber(fields.fatigue, 1, 5),
       notes: fields.notes.trim(),
       status,
+      ...(fields.isWarmup && status === 'completed' ? { isWarmup: true } : {}),
     };
-    const restDuration = activeExercise.restSeconds;
+    const restDuration = fields.isWarmup ? 45 : activeExercise.restSeconds;
     const saved = await mutate((current) => current.painPaused || readSafetyHold() ? current : ({
       ...current,
       sessions: current.sessions.map((item) =>
@@ -200,7 +212,7 @@ export function WorkoutScreen() {
     const stoppedSet: SetLog | null = pain && activeExercise
       ? {
           exerciseId: activeExercise.exerciseId,
-          setIndex,
+          setIndex: logIndex,
           load: getActualLoad(activeExercise.mode, fields),
           reps: optionalNumber(fields.reps, 0, 100),
           rir: optionalNumber(fields.rir, 0, 5),
@@ -246,11 +258,11 @@ export function WorkoutScreen() {
   }
 
   const completed = completedId ? state.sessions.find((item) => item.id === completedId && item.status === 'completed') : null;
-  const activeDetails = activeExercise ? exercisesById.get(activeExercise.exerciseId) : null;
   const substituteOptions = activeExercise?.substitutes.filter((item) =>
     exercisesById.has(item.exerciseId) && !session?.exercises.some((existing) => existing.exerciseId === item.exerciseId),
   ) ?? [];
-  const confirmedCount = session?.sets.filter((set) => set.status === 'completed').length ?? 0;
+  const confirmedCount = session?.sets.filter((set) => set.status === 'completed' && !set.isWarmup).length ?? 0;
+  const loggedWorkTotal = session?.sets.filter((set) => !set.isWarmup).length ?? 0;
   const totalSets = session?.exercises.reduce((total, exercise) => total + exercise.sets, 0) ?? 0;
   const title = t('训练记录', 'Workout session');
 
@@ -260,7 +272,7 @@ export function WorkoutScreen() {
         <div>
           <span className="eyebrow">{t('训练日志', 'Training log')}</span>
           <h1>{title}</h1>
-          <p className="muted">{t('记录每一组表现，方便回顾训练。', 'Log each set as you go and review it later.')}</p>
+          <p className="muted">{t('记录每一组表现，自动推进下次负荷建议。', 'Log each set and get automatic next-session progression guidance.')}</p>
         </div>
       </header>
 
@@ -284,7 +296,7 @@ export function WorkoutScreen() {
             <AlertTriangle size={22} aria-hidden="true" />
           </span>
           <h2 className="text-xl font-semibold">{t('训练已暂停', 'Training paused')}</h2>
-          <p className="muted">{t('已记录的组保留在训练历史中。先停止引发疼痛的训练，并在准备好后重新完成筛查。', 'Saved sets remain in your history. Stop training that causes pain and repeat the screening when you are ready.')}</p>
+          <p className="muted">{t('已记录的组保留在训练历史中。先停止引发疼痛的训练，并在准备好后重新完成安全确认。', 'Saved sets remain in your history. Stop training that causes pain and repeat the readiness check when ready.')}</p>
           <div className="button-row">
             <Link className="button primary" href="/onboarding/">{t('重新筛查', 'Repeat screening')}</Link>
             <Link className="button secondary" href="/analytics/">{t('查看训练历史', 'Review history')}</Link>
@@ -311,7 +323,7 @@ export function WorkoutScreen() {
           </span>
           <h2 className="text-xl font-semibold">{t('训练已保存', 'Workout saved')}</h2>
           <p className="muted">
-            {t('已完成组数', 'Sets completed')} · {completed.sets.filter((set) => set.status === 'completed').length}
+            {t('已完成组数', 'Sets completed')} · {completed.sets.filter((set) => set.status === 'completed' && !set.isWarmup).length}
           </p>
           <div className="button-row">
             <Link className="button primary" href="/analytics/">{t('查看训练历史', 'Review history')}</Link>
@@ -352,8 +364,8 @@ export function WorkoutScreen() {
               <h2 className="text-xl font-semibold">{plan ? t('请重新生成训练计划', 'Regenerate your training plan') : t('先创建你的训练计划', 'Create a training plan first')}</h2>
               <p className="muted">{plan
                 ? t('当前动作库无法加载这份计划中的训练日。请重新生成后再开始记录。', 'The exercise library could not load a training day from this plan. Regenerate it before starting.')
-                : t('完成问卷后，即可按计划记录每组训练。', 'Complete the questionnaire to start logging planned workouts.')}</p>
-              <div><Link className="button primary" href="/onboarding/">{plan ? t('更新计划', 'Update plan') : t('开始问卷', 'Start questionnaire')}</Link></div>
+                : t('完成快速配置后，即可按计划记录每组训练。', 'Complete quick setup to start logging planned workouts.')}</p>
+              <div><Link className="button primary" href="/onboarding/">{plan ? t('更新计划', 'Update plan') : t('开始定制计划', 'Start setup')}</Link></div>
             </>
           )}
         </section>
@@ -361,7 +373,6 @@ export function WorkoutScreen() {
 
       {ready && (!paused || painReport) && !completed && session && (
         <div className="grid min-w-0 gap-4 min-[820px]:grid-cols-[minmax(0,1fr)_minmax(260px,0.44fr)]">
-          {/* Top HUD Progress Bar & Compact Safety Control */}
           <section
             className="panel flex flex-wrap items-center justify-between gap-3 py-3.5 px-4 min-[820px]:col-span-2"
             aria-label={t('训练安全', 'Workout safety')}
@@ -369,11 +380,11 @@ export function WorkoutScreen() {
             <div className="flex flex-wrap items-center gap-3 grow min-w-[200px]">
               <span className="pill">{names[session.weekday - 1]} · {t('训练进行中', 'In progress')}</span>
               <span className="muted text-xs font-semibold tabular-nums" data-testid="workout-progress">
-                {t('已记录', 'Logged')} {session.sets.length}/{totalSets}
+                {t('已记录', 'Logged')} {loggedWorkTotal}/{totalSets}
               </span>
               <div className="hidden sm:flex flex-1 max-w-xs gap-1.5" aria-hidden="true">
                 {session.exercises.map((ex) => {
-                  const count = savedSets(ex.exerciseId);
+                  const count = savedWorkSets(ex.exerciseId);
                   const isDone = count >= ex.sets;
                   const isCurr = activeExercise?.exerciseId === ex.exerciseId;
                   return (
@@ -436,7 +447,19 @@ export function WorkoutScreen() {
                         <Clock3 size={14} aria-hidden="true" /> {activeExercise.restSeconds} {t('秒休息', 'sec rest')}
                       </span>
                     </p>
-                    {hintGrams !== null && (
+                    {progression && (
+                      <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--tint)] px-3 py-1 text-xs font-semibold text-[var(--accent)]">
+                        <TrendingUp size={13} />
+                        {progression.action === 'increaseLoad' && progression.suggestedGrams !== null
+                          ? t(`上次表现达标 · 建议进阶 ${progression.suggestedGrams / 1000} kg`, `Hit rep target · Try ${progression.suggestedGrams / 1000} kg`)
+                          : progression.action === 'addReps'
+                            ? t(`上次约 ${progression.lastReps ?? activeExercise.reps[0]} 次 · 本次尝试多做 1–2 次`, `Last avg ${progression.lastReps ?? activeExercise.reps[0]} reps · Aim +1–2 reps`)
+                            : progression.action === 'deload' && progression.suggestedGrams !== null
+                              ? t(`上次高疲劳 · 建议减载至 ${progression.suggestedGrams / 1000} kg`, `High fatigue last time · Deload to ${progression.suggestedGrams / 1000} kg`)
+                              : t('保持当前重量稳定完成', 'Hold current load with steady form')}
+                      </div>
+                    )}
+                    {hintGrams !== null && !progression && (
                       <p className="muted mt-1.5 text-sm tabular-nums">
                         {previousGrams === null ? t('起始建议', 'Suggested start') : t('上一组重量', 'Last set weight')} · <strong className="text-[var(--ink)]">{hintGrams / 1000} kg</strong>
                       </p>
@@ -444,7 +467,6 @@ export function WorkoutScreen() {
                   </div>
                 </div>
 
-                {/* Apple Watch style Rest Timer Ring */}
                 {restTimer ? (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--accent)] bg-[var(--tint)] p-4">
                     <div className="flex items-center gap-4">
@@ -542,6 +564,7 @@ export function WorkoutScreen() {
                   t={t}
                   fields={fields}
                   mode={activeExercise.mode}
+                  isBarbell={Boolean(activeDetails?.equipment.includes('barbell'))}
                   suggestedGrams={hintGrams}
                   disabled={pending || painConfirm}
                   onChange={(changed) => setEntry({ key: entryKey, fields: changed })}
@@ -568,7 +591,7 @@ export function WorkoutScreen() {
             </h2>
             <ol className="mt-3 grid gap-2">
               {session.exercises.map((exercise, idx) => {
-                const count = savedSets(exercise.exerciseId);
+                const count = savedWorkSets(exercise.exerciseId);
                 const isDone = count >= exercise.sets;
                 const isCurr = activeExercise?.exerciseId === exercise.exerciseId;
                 return (

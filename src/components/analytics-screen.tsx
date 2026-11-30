@@ -1,12 +1,14 @@
 'use client';
 
-import { Activity, ArrowRight, CalendarDays, ChevronDown, CircleStop, Clock3, ListChecks } from 'lucide-react';
+import { Activity, ArrowRight, CalendarDays, ChevronDown, CircleStop, Clock3, Flame, ListChecks } from 'lucide-react';
 import Link from 'next/link';
+import { localDate } from '../domain/calendar';
 import type { SetLog, WorkoutSession } from '../domain/types';
 import { useApp } from './app-provider';
 import { AnalyticsWeeklyChart } from './analytics-weekly-chart';
 
 const chartWeekCount = 8;
+const heatmapDaysCount = 84; // 12 weeks
 
 function mondayOf(date: Date) {
   const weekStart = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
@@ -34,6 +36,21 @@ function groupByWeek(workouts: WorkoutSession[], locale: string, now: Date) {
   });
 }
 
+function buildHeatmapDays(workouts: WorkoutSession[], now: Date) {
+  const setsByDay = new Map<string, number>();
+  for (const workout of workouts) {
+    const key = localDate(new Date(workout.startedAt));
+    const count = workout.sets.filter((s) => s.status === 'completed' && !s.isWarmup).length;
+    if (count > 0) setsByDay.set(key, (setsByDay.get(key) ?? 0) + count);
+  }
+  return Array.from({ length: heatmapDaysCount }, (_, idx) => {
+    const d = new Date(now);
+    d.setDate(now.getDate() - (heatmapDaysCount - 1 - idx));
+    const key = localDate(d);
+    return { key, count: setsByDay.get(key) ?? 0 };
+  });
+}
+
 function describeLoad(load: SetLog['load'], t: (zh: string, en: string) => string) {
   if (!load) return null;
   switch (load.mode) {
@@ -49,7 +66,7 @@ function describeLoad(load: SetLog['load'], t: (zh: string, en: string) => strin
 }
 
 function setStatus(set: SetLog, t: (zh: string, en: string) => string) {
-  if (set.status === 'completed') return t('完成', 'Completed');
+  if (set.status === 'completed') return set.isWarmup ? t('热身', 'Warm-up') : t('完成', 'Completed');
   if (set.status === 'skipped') return t('跳过', 'Skipped');
   return t('停止', 'Stopped');
 }
@@ -65,9 +82,13 @@ export function AnalyticsScreen() {
   const completedWorkouts = history.filter((item) =>
     item.status === 'completed' && item.sets.some((set) => set.status === 'completed'),
   );
-  const completedSets = history.reduce((sum, item) => sum + item.sets.filter((set) => set.status === 'completed').length, 0);
+  const completedSets = history.reduce(
+    (sum, item) => sum + item.sets.filter((set) => set.status === 'completed' && !set.isWarmup).length,
+    0,
+  );
   const weeks = ready ? groupByWeek(completedWorkouts, locale, new Date()) : [];
   const recentWorkoutCount = weeks.reduce((sum, week) => sum + week.count, 0);
+  const heatmapDays = ready ? buildHeatmapDays(completedWorkouts, new Date()) : [];
 
   return (
     <section className="screen">
@@ -117,11 +138,41 @@ export function AnalyticsScreen() {
             <section className="bento-kpi" aria-label={t('已完成的组', 'Completed sets')}>
               <span className="bento-kpi-label">
                 <ListChecks size={16} className="text-[var(--ring-stand)]" aria-hidden="true" />
-                {t('已完成组数', 'Completed sets')}
+                {t('已完成工作组', 'Completed sets')}
               </span>
               <strong className="bento-kpi-value">{completedSets}</strong>
             </section>
           </div>
+
+          {/* 12-Week Consistency Heatmap */}
+          <section className="panel grid gap-3 p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-2">
+              <div className="section-heading">
+                <Flame size={18} />
+                <h2 className="text-base font-bold">{t('近 12 周打卡热力图', '12-week consistency heatmap')}</h2>
+              </div>
+              <span className="muted text-xs">{t('颜色越深代表当天组数越多', 'Darker means more work sets')}</span>
+            </div>
+            <div className="grid grid-flow-col grid-rows-7 gap-1 overflow-x-auto py-1" aria-hidden="true">
+              {heatmapDays.map((day) => {
+                const bg = day.count === 0
+                  ? 'var(--surface-alt)'
+                  : day.count >= 12
+                    ? 'var(--accent)'
+                    : day.count >= 6
+                      ? 'color-mix(in srgb, var(--accent) 65%, var(--surface-alt))'
+                      : 'color-mix(in srgb, var(--accent) 35%, var(--surface-alt))';
+                return (
+                  <span
+                    key={day.key}
+                    title={`${day.key}: ${day.count}`}
+                    className="h-3.5 w-3.5 rounded-[4px]"
+                    style={{ background: bg }}
+                  />
+                );
+              })}
+            </div>
+          </section>
 
           {recentWorkoutCount > 0 ? (
             <AnalyticsWeeklyChart weeks={weeks} t={t} />
@@ -137,7 +188,7 @@ export function AnalyticsScreen() {
             <div className="mt-3 grid gap-2.5">
               {history.map((workout) => {
                 const date = new Date(workout.startedAt);
-                const finishedSets = workout.sets.filter((set) => set.status === 'completed').length;
+                const finishedSets = workout.sets.filter((set) => set.status === 'completed' && !set.isWarmup).length;
                 const stopped = workout.status === 'stopped';
                 const elapsedMinutes = Math.max(0, Math.round((new Date(workout.endedAt ?? workout.startedAt).getTime() - date.getTime()) / 60_000));
                 return (

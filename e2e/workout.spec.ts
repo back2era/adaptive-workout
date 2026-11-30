@@ -147,8 +147,8 @@ test('a pain stop in another tab invalidates a previously screened plan preview'
   await preview.getByRole('button', { name: '重新载入数据' }).click();
   await expect(preview.getByRole('alert').filter({ hasText: '训练安全状态已更新' })).toBeVisible();
   await expect(preview.getByTestId('activate-plan')).toHaveCount(0);
-  await preview.getByRole('button', { name: '重新筛查' }).click();
-  await expect(preview.getByTestId('screening')).toHaveValue('unknown');
+  await preview.getByRole('button', { name: '重新确认' }).click();
+  await expect(preview.getByTestId('screening-clear')).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('uses a verified alternative and keeps its identity after reloading the draft', async ({ page }) => {

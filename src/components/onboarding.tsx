@@ -1,58 +1,110 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, ClipboardList, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Building2, Check, ChevronDown, Dumbbell, Flame, Home, ShieldAlert, ShieldCheck, Sparkles, Sprout, Target, Zap } from "lucide-react";
 import { useApp } from "@/components/app-provider";
+import { BodyMap } from "@/components/body-map";
 import { PlanOverview, ReasonList } from "@/components/plan-view";
 import { Button } from "@/components/ui/button";
 import { catalog } from "@/data/catalog";
 import { localDate } from "@/domain/calendar";
-import { equipmentLabels, goalLabels, muscleLabels, patternLabels, regionLabels, weekdayLabels, weekdays } from "@/domain/labels";
+import { equipmentLabels, experienceLabels, goalLabels, muscleLabels, regionLabels, splitLabels, weekdayLabels, weekdays } from "@/domain/labels";
 import { generatePlan } from "@/domain/planner";
-import type { Benchmark, PlanResult, StoredPlan, TrainingProfile, WorkoutSession } from "@/domain/types";
+import type { EquipmentId, EquipmentPreset, ExperienceLevel, Goal, PlanResult, RegionId, SplitPreference, StoredPlan, TrainingProfile, Weekday, WorkoutSession } from "@/domain/types";
 
-const defaultProfile: TrainingProfile = {
-  ageConfirmed: false, screening: "unknown", goal: "fitness", days: [1, 3, 5], maxDays: 3, minutes: 40, equipment: [],
-  trainingMonths: null, consistentWeeks: null, technique: "unknown", performance: "unknown", recovery: "unknown",
-  priorityMuscles: [], excludedExercises: [], excludedPatterns: [], excludedRegions: [], benchmarks: [],
+const PRESET_EQUIPMENT: Record<Exclude<EquipmentPreset, "custom">, EquipmentId[]> = {
+  bodyweight: [],
+  homeDumbbell: ["dumbbell", "band", "bandAnchor", "bench"],
+  gym: [
+    "dumbbell", "band", "bandAnchor", "bench", "barbell", "rack", "safeties",
+    "cable", "legPress", "legCurl", "chestPress", "latPulldown", "seatedRow",
+  ],
 };
 
-type DraftBenchmark = { exerciseId: string; date: string; kg: string; reps: string; rir: string; available: string };
-const newBenchmark = () => ({ exerciseId: "", date: localDate(), kg: "", reps: "", rir: "", available: "" });
+const RECOMMENDED_DAYS: Record<number, Weekday[]> = {
+  2: [1, 4],
+  3: [1, 3, 5],
+  4: [1, 2, 4, 5],
+  5: [1, 2, 3, 5, 6],
+};
+
+const defaultProfile: TrainingProfile = {
+  ageConfirmed: true,
+  screening: "unknown",
+  goal: "muscle",
+  days: [1, 3, 5],
+  maxDays: 3,
+  minutes: 45,
+  equipment: PRESET_EQUIPMENT.homeDumbbell,
+  experience: "intermediate",
+  equipmentPreset: "homeDumbbell",
+  splitPreference: "auto",
+  trainingMonths: null,
+  consistentWeeks: null,
+  technique: "unknown",
+  performance: "unknown",
+  recovery: "unknown",
+  priorityMuscles: [],
+  excludedExercises: [],
+  excludedPatterns: [],
+  excludedRegions: [],
+  benchmarks: [],
+};
+
 const finishDrafts = (sessions: WorkoutSession[], endedAt: string) =>
-  sessions.map(session => session.status === "inProgress" ? { ...session, status: "stopped" as const, endedAt } : session);
-const toggle = <T,>(values: T[], value: T) => values.includes(value) ? values.filter(item => item !== value) : [...values, value];
+  sessions.map((session) => (session.status === "inProgress" ? { ...session, status: "stopped" as const, endedAt } : session));
+const toggle = <T,>(values: T[], value: T) => (values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
 const typedKeys = <T extends string>(record: Record<T, unknown>) => Object.keys(record) as T[];
 
-function Choices<T extends string | number>({ legend, options, picked, onToggle, idPrefix, format, hint }: {
-  legend: string; options: T[]; picked: T[]; onToggle: (item: T) => void; idPrefix: string; format: (item: T) => string; hint?: ReactNode;
-}) {
-  return <fieldset><legend>{legend}</legend>{hint && <p className="muted small">{hint}</p>}
-    <div className="choice-group">{options.map(option => <label key={option} className="choice"><input type="checkbox" data-testid={`${idPrefix}-${option}`} checked={picked.includes(option)} onChange={() => onToggle(option)} />{format(option)}</label>)}</div>
-  </fieldset>;
-}
+const GOAL_CONFIG: { id: Goal; Icon: typeof Flame; zhHint: string; enHint: string }[] = [
+  { id: "muscle", Icon: Flame, zhHint: "8–12 次为主 · 注重肌肥大与线条", enHint: "8–12 reps · Hypertrophy & shape" },
+  { id: "strength", Icon: Dumbbell, zhHint: "6–8 次复合主导 · 突破最大力量", enHint: "6–8 reps · Heavy compound focus" },
+  { id: "fatLoss", Icon: Zap, zhHint: "高效全身代谢 · 保留肌肉并燃脂", enHint: "High-efficiency · Burn & retain lean mass" },
+  { id: "fitness", Icon: Sparkles, zhHint: "均衡动作模式 · 提升日常精力体能", enHint: "Balanced patterns · Everyday vitality" },
+];
+
+const EXP_ICONS: Record<ExperienceLevel, typeof Sprout> = {
+  beginner: Sprout,
+  intermediate: Target,
+  advanced: Flame,
+};
+
+const QUICK_REGIONS: RegionId[] = ["knee", "back", "shoulder", "wrist", "elbow", "hip", "ankle"];
 
 export function Onboarding() {
   const { ready, state, t } = useApp();
-  if (!ready) return <div className="screen narrow" role="status">{t("正在读取本机资料…", "Loading your local profile…")}</div>;
-  return <Questionnaire key={`${state.resetId ?? "original"}:${state.activePlanId ?? (state.profile ? "saved-profile" : "new-profile")}`} initial={state.profile ?? defaultProfile} />;
+  if (!ready) {
+    return (
+      <div className="screen narrow" role="status">
+        {t("正在读取本机资料…", "Loading your local profile…")}
+      </div>
+    );
+  }
+  return (
+    <Wizard
+      key={`${state.resetId ?? "original"}:${state.activePlanId ?? (state.profile ? "saved-profile" : "new-profile")}`}
+      initial={state.profile ?? defaultProfile}
+    />
+  );
 }
 
-function Questionnaire({ initial }: { initial: TrainingProfile }) {
+function Wizard({ initial }: { initial: TrainingProfile }) {
   const { t, state, pending, pendingSafetyId, readSafetyHold, holdSafety, clearSafetyHold, mutate } = useApp();
   const locale = state.locale;
-  const [profile, setProfile] = useState<TrainingProfile>({ ...initial, screening: "unknown" });
-  const [age, setAge] = useState("");
+  const [profile, setProfile] = useState<TrainingProfile>({
+    ...initial,
+    experience: initial.experience ?? "intermediate",
+    equipmentPreset: initial.equipmentPreset ?? (initial.equipment.length === 0 ? "bodyweight" : "custom"),
+    splitPreference: initial.splitPreference ?? "auto",
+    // Require explicit safety confirmation on new screening pass if pain was paused
+    screening: state.painPaused ? "unknown" : initial.screening === "clear" ? "clear" : "unknown",
+  });
   const [step, setStep] = useState(0);
   const [message, setMessage] = useState("");
   const [preview, setPreview] = useState<PlanResult | null>(null);
   const [screeningGuard, setScreeningGuard] = useState<{ saved: string | null; hold: string | null } | null>(null);
-  const guardChanged = screeningGuard !== null &&
-    (screeningGuard.saved !== state.safetyEventId || screeningGuard.hold !== pendingSafetyId);
-  const [benchmarkFields, setBenchmarkFields] = useState<DraftBenchmark[]>(initial.benchmarks.map(item => ({
-    exerciseId: item.exerciseId, date: item.date, kg: String(item.grams / 1000), reps: String(item.reps),
-    rir: String(item.rir ?? ""), available: item.availableGrams.map(weight => weight / 1000).join(", "),
-  })));
+  const guardChanged =
+    screeningGuard !== null && (screeningGuard.saved !== state.safetyEventId || screeningGuard.hold !== pendingSafetyId);
   const title = useRef<HTMLHeadingElement>(null);
   const before = useRef(step);
 
@@ -65,17 +117,35 @@ function Questionnaire({ initial }: { initial: TrainingProfile }) {
   }, [step]);
 
   const titles = [
-    t("确认适用范围", "Check your eligibility"), t("目标与日程", "Goals and schedule"),
-    t("你的训练经验", "Your training experience"), t("器械与动作限制", "Equipment and movement limits"),
-    t("近期训练数据", "Recent sets"), t("预览训练计划", "Preview your training plan"),
+    t("目标与基础", "Goal & Experience"),
+    t("场地与节奏", "Gear & Schedule"),
+    t("重点部位与保护", "Focus & Comfort"),
+    t("你的专属训练计划", "Your Custom Plan"),
   ];
 
   function change<K extends keyof TrainingProfile>(field: K, value: TrainingProfile[K]) {
-    setProfile(current => ({ ...current, [field]: value }));
+    setProfile((current) => ({ ...current, [field]: value }));
   }
 
-  function changeBenchmark(index: number, key: keyof DraftBenchmark, value: string) {
-    setBenchmarkFields(current => current.map((field, i) => i === index ? { ...field, [key]: value } : field));
+  function applyPreset(preset: Exclude<EquipmentPreset, "custom">) {
+    setProfile((current) => ({
+      ...current,
+      equipmentPreset: preset,
+      equipment: [...PRESET_EQUIPMENT[preset]],
+    }));
+  }
+
+  function setFrequency(count: number) {
+    setProfile((current) => ({
+      ...current,
+      maxDays: count,
+      days: RECOMMENDED_DAYS[count] ?? current.days.slice(0, count),
+    }));
+  }
+
+  function regenerateFromPreview(updated: TrainingProfile) {
+    setProfile(updated);
+    setPreview(generatePlan({ profile: updated, asOfDate: localDate() }, catalog));
   }
 
   function screenAgain() {
@@ -86,61 +156,57 @@ function Questionnaire({ initial }: { initial: TrainingProfile }) {
     change("screening", "unknown");
   }
 
-  function benchmarks(): Benchmark[] | null {
-    const complete: Benchmark[] = [];
-    for (const input of benchmarkFields) {
-      if (!input.exerciseId && !input.kg && !input.reps && !input.rir && !input.available) continue;
-      const exercise = catalog.exercises.find(item => item.id === input.exerciseId);
-      const grams = Math.round(Number(input.kg) * 1000);
-      const reps = Number(input.reps);
-      const rir = input.rir === "" ? null : Number(input.rir);
-      const availableGrams = input.available.split(/[,，]/).map(value => value.trim()).filter(Boolean).map(value => Math.round(Number(value) * 1000));
-      if (!exercise || exercise.mode === "bodyweight" || exercise.mode === "band" || !input.date || input.date > localDate() ||
-          !Number.isInteger(grams) || grams <= 0 || grams > 500000 || !Number.isInteger(reps) || reps < 1 || reps > 100 ||
-          (rir !== null && (!Number.isInteger(rir) || rir < 0 || rir > 10)) || availableGrams.some(value => !Number.isInteger(value) || value <= 0 || value > 500000)) return null;
-      complete.push({ exerciseId: exercise.id, mode: exercise.mode, date: input.date, grams, reps, rir, availableGrams });
+  async function triggerSafetyPause(nextProfile: TrainingProfile, reasonMsg: string) {
+    if (state.profile || state.activePlanId) {
+      const safetyEventId = holdSafety();
+      const endedAt = new Date().toISOString();
+      const saved = await mutate((current) => ({
+        ...current,
+        painPaused: true,
+        safetyEventId,
+        profile: nextProfile,
+        sessions: finishDrafts(current.sessions, endedAt),
+      }));
+      if (saved) clearSafetyHold(safetyEventId);
     }
-    return complete;
+    setMessage(reasonMsg);
   }
 
   async function forward() {
     setMessage("");
     if (step === 0) {
-      const ageConfirmed = age === "" ? initial.ageConfirmed : /^\d+$/.test(age) && Number(age) >= 18 && Number(age) <= 64;
-      change("ageConfirmed", ageConfirmed);
-      if (!ageConfirmed || profile.screening !== "clear") {
-        if ((profile.screening === "flagged" || (age !== "" && !ageConfirmed)) && (state.profile || state.activePlanId)) {
-          const safetyEventId = holdSafety();
-          const endedAt = new Date().toISOString();
-          const saved = await mutate(current => ({ ...current, painPaused: true, safetyEventId, profile: { ...profile, ageConfirmed }, sessions: finishDrafts(current.sessions, endedAt) }));
-          if (saved) clearSafetyHold(safetyEventId);
+      if (!profile.ageConfirmed) {
+        await triggerSafetyPause(
+          profile,
+          t("本应用适用于 18–64 岁成年人。请确认年龄符合适用范围。", "This planner supports ages 18–64. Confirm your age range to continue."),
+        );
+        return;
+      }
+      if (profile.screening !== "clear") {
+        if (profile.screening === "flagged") {
+          await triggerSafetyPause(
+            profile,
+            t("请先暂停训练计划。若有新发疼痛或异常不适，建议先咨询医疗专业人员。", "Pause training plans for now. Consult a healthcare professional about new pain or unusual symptoms."),
+          );
+        } else {
+          setMessage(t("请先完成下方的安全状态确认。", "Please confirm your training readiness below."));
         }
-        setMessage(!ageConfirmed ? t("首版计划适用于 18–64 岁。请输入符合范围的年龄。", "This version supports ages 18–64. Enter an age in that range.") :
-          profile.screening === "flagged" ? t("请先暂停训练计划。若有持续或异常症状，请咨询医疗专业人员。", "Pause training plans for now. Talk with a healthcare professional about persistent or unusual symptoms.") :
-            t("请先完成筛查。", "Complete the screening question first."));
         return;
       }
       setScreeningGuard({ saved: state.safetyEventId, hold: readSafetyHold() });
     }
-    if (step === 1 && (!profile.days.length || !Number.isInteger(profile.minutes) || profile.minutes < 15 || profile.minutes > 90 ||
-        !Number.isInteger(profile.maxDays) || profile.maxDays < 1 || profile.maxDays > 7)) {
-      setMessage(t("至少选择一天，填写 1–7 天的周上限和 15–90 分钟的单次时长。", "Choose at least one day, a weekly limit of 1–7 days, and 15–90 minutes per session."));
-      return;
-    }
-    if (step === 2 && ((profile.trainingMonths !== null && (!Number.isInteger(profile.trainingMonths) || profile.trainingMonths < 0 || profile.trainingMonths > 600)) ||
-        (profile.consistentWeeks !== null && (!Number.isInteger(profile.consistentWeeks) || profile.consistentWeeks < 0 || profile.consistentWeeks > 520)))) {
-      setMessage(t("请填写范围内的整数字，或留空。", "Enter whole numbers in range or leave these fields blank."));
-      return;
-    }
-    if (step === 4) {
-      const recent = benchmarks();
-      if (!recent) {
-        setMessage(t("请检查训练日期、重量、次数和档位，或删除这条可选记录。", "Check the set date, load, reps, and increments, or remove the optional set."));
+
+    if (step === 1) {
+      if (!profile.days.length) {
+        setMessage(t("请至少选择一天可训练日期。", "Select at least one available training day."));
         return;
       }
-      change("benchmarks", recent);
-      setPreview(generatePlan({ profile: { ...profile, benchmarks: recent }, asOfDate: localDate() }, catalog));
     }
+
+    if (step === 2) {
+      setPreview(generatePlan({ profile, asOfDate: localDate() }, catalog));
+    }
+
     setStep(step + 1);
   }
 
@@ -152,83 +218,474 @@ function Questionnaire({ initial }: { initial: TrainingProfile }) {
     }
     setMessage("");
     let accepted = false;
-    const activated = await mutate(current => {
-      if (current.resetId !== state.resetId || current.activePlanId !== state.activePlanId || current.safetyEventId !== screeningGuard.saved || readSafetyHold() !== screeningGuard.hold) return current;
+    const activated = await mutate((current) => {
+      if (
+        current.resetId !== state.resetId ||
+        current.activePlanId !== state.activePlanId ||
+        current.safetyEventId !== screeningGuard.saved ||
+        readSafetyHold() !== screeningGuard.hold
+      ) {
+        return current;
+      }
       accepted = true;
-      const plan: StoredPlan = { ...preview.plan, id: crypto.randomUUID(), revision: Math.max(0, ...current.plans.map(item => item.revision)) + 1, createdAt: new Date().toISOString() };
-      return { ...current, profile: preview.plan.profile, painPaused: false, plans: [...current.plans, plan], activePlanId: plan.id, sessions: finishDrafts(current.sessions, plan.createdAt) };
+      const plan: StoredPlan = {
+        ...preview.plan,
+        id: crypto.randomUUID(),
+        revision: Math.max(0, ...current.plans.map((item) => item.revision)) + 1,
+        createdAt: new Date().toISOString(),
+      };
+      return {
+        ...current,
+        profile: preview.plan.profile,
+        painPaused: false,
+        plans: [...current.plans, plan],
+        activePlanId: plan.id,
+        sessions: finishDrafts(current.sessions, plan.createdAt),
+      };
     });
     if (activated && accepted) {
       clearSafetyHold(screeningGuard.hold);
-      // Open the static page after IndexedDB commits the plan.
       window.location.assign("/plan/");
     } else if (activated) {
       screenAgain();
     }
   }
 
-  return <section className={`screen ${step === 5 ? "" : "narrow"}`}>
-    <div className="step-progress" aria-label={t(`第 ${step + 1} 步，共 6 步`, `Step ${step + 1} of 6`)}>
-      <span className="eyebrow">{t("制定训练计划", "PLAN BUILDER")} · {step + 1}/6</span>
-      <div aria-hidden="true">{titles.map((item, index) => <i key={item} className={index <= step ? "filled" : ""} />)}</div>
-    </div>
-    <header className="screen-header"><div><h1 ref={title} tabIndex={-1}>{titles[step]}</h1><p>{step === 0 ? t("回答以下问题后，系统会判断是否适合生成首版抗阻训练计划。", "These answers help determine whether this version can generate a resistance-training plan.") : step === 5 ? t("检查安排、可用动作和建议。确认后才会启用。", "Review the schedule and recommendations before activating it.") : t("带有选填标记的问题可以留空。", "Fields marked optional can be skipped.")}</p></div></header>
+  return (
+    <section className={`screen ${step === 3 ? "" : "narrow"}`}>
+      <div className="step-progress" aria-label={t(`第 ${step + 1} 步，共 4 步`, `Step ${step + 1} of 4`)}>
+        <span className="eyebrow">
+          {t("30 秒智能定制", "QUICK PLAN BUILDER")} · {step + 1}/4
+        </span>
+        <div aria-hidden="true">
+          {titles.map((item, index) => (
+            <i key={item} className={index <= step ? "filled" : ""} />
+          ))}
+        </div>
+      </div>
 
-    {step < 5 && <div className="panel stack">
-      {step === 0 && <>
-        {(state.painPaused || pendingSafetyId) && <div className="alert danger"><ShieldCheck size={19}/>{t("训练建议处于暂停状态。确认情况后，再生成新计划。", "Training recommendations are paused. Check your eligibility before creating a new plan.")}</div>}
-        <label className="field">{t("年龄", "Age")}<input inputMode="numeric" data-testid="age-input" value={age} placeholder={initial.ageConfirmed ? t("已确认 18–64 岁", "18–64 previously confirmed") : t("输入年龄", "Enter your age")} onChange={event => setAge(event.target.value)}/><small>{t("仅用于检查 18–64 岁的适用范围。", "Used to verify eligibility for ages 18–64.")}</small></label>
-        <label className="field">{t("你目前有新发或加重的疼痛、运动时胸部不适、异常气短或晕厥，或有需要专业人员指导训练的健康情况吗？", "Do you have new or worsening pain, chest discomfort during exercise, unusual breathlessness, fainting, or a health condition that requires supervised exercise?")}
-          <select data-testid="screening" value={profile.screening} onChange={e => change("screening", e.target.value as TrainingProfile["screening"])}><option value="unknown">{t("请选择", "Choose an answer")}</option><option value="clear">{t("没有", "No")}</option><option value="flagged">{t("有，或不确定", "Yes, or unsure")}</option></select>
-        </label>
-      </>}
-      {step === 1 && <>
-        <fieldset><legend>{t("主要训练目标", "Primary training goal")}</legend><div className="choice-group">{typedKeys(goalLabels).map(goal => <label className="choice" key={goal}><input type="radio" name="goal" value={goal} checked={profile.goal === goal} onChange={() => change("goal", goal)}/>{goalLabels[goal][locale]}</label>)}</div></fieldset>
-        <Choices legend={t("哪些日子可以训练？", "Which days can you train?")} options={weekdays} picked={profile.days} onToggle={day => change("days", toggle(profile.days, day))} idPrefix="day" format={day => weekdayLabels[day][locale]}/>
-        <div className="cols"><label className="field">{t("每周最多训练天数", "Maximum days per week")}<input type="number" min="1" max="7" value={profile.maxDays || ""} onChange={e => change("maxDays", Number(e.target.value))}/></label><label className="field">{t("每次可训练分钟数", "Minutes per session")}<input data-testid="minutes" type="number" min="15" max="90" value={profile.minutes || ""} onChange={e => change("minutes", Number(e.target.value))}/></label></div>
-        <Choices legend={t("优先发展的肌群（选填）", "Muscle priorities (optional)")} options={typedKeys(muscleLabels)} picked={profile.priorityMuscles} onToggle={muscle => change("priorityMuscles", toggle(profile.priorityMuscles, muscle))} idPrefix="priority" format={muscle => muscleLabels[muscle][locale]}/>
-      </>}
-      {step === 2 && <>
-        <div className="cols"><label className="field">{t("累计抗阻训练月数（选填）", "Months of resistance training (optional)")}<input type="number" min="0" max="600" value={profile.trainingMonths ?? ""} onChange={e => change("trainingMonths", e.target.value === "" ? null : Number(e.target.value))}/></label><label className="field">{t("近期连续规律训练周数（选填）", "Recent consistent training weeks (optional)")}<input type="number" min="0" max="520" value={profile.consistentWeeks ?? ""} onChange={e => change("consistentWeeks", e.target.value === "" ? null : Number(e.target.value))}/></label></div>
-        <label className="field">{t("你能独立完成常见动作吗？", "Can you perform common exercises independently?")}<select value={profile.technique} onChange={e => change("technique", e.target.value as TrainingProfile["technique"])}><option value="unknown">{t("不确定 / 跳过", "Unsure / skip")}</option><option value="learning">{t("还在学习动作", "Still learning")}</option><option value="independent">{t("能够独立完成", "I can train independently")}</option></select></label>
-        <label className="field">{t("近期能稳定完成惯常的组数和次数吗？", "Have you consistently completed your usual sets and reps?")}<select value={profile.performance} onChange={e => change("performance", e.target.value as TrainingProfile["performance"])}><option value="unknown">{t("不确定 / 跳过", "Unsure / skip")}</option><option value="variable">{t("经常波动", "Often varies")}</option><option value="stable">{t("大致稳定", "Generally consistent")}</option></select></label>
-        <label className="field">{t("两次训练之间的恢复如何？", "How do you recover between sessions?")}<select value={profile.recovery} onChange={e => change("recovery", e.target.value as TrainingProfile["recovery"])}><option value="unknown">{t("不确定 / 跳过", "Unsure / skip")}</option><option value="normal">{t("通常能恢复", "Usually recovered")}</option><option value="limited">{t("经常恢复不足", "Often under-recovered")}</option></select></label>
-      </>}
-      {step === 3 && <>
-        <Choices legend={t("可使用的器械", "Available equipment")} hint={t("全不选时按徒手训练安排。只勾选现场确实可用的设备。", "Leave blank for bodyweight training. Select equipment you can actually use.")} options={typedKeys(equipmentLabels)} picked={profile.equipment} onToggle={item => change("equipment", toggle(profile.equipment, item))} idPrefix="equipment" format={item => equipmentLabels[item][locale]}/>
-        <Choices legend={t("需要回避的部位（选填）", "Areas to avoid (optional)")} options={typedKeys(regionLabels)} picked={profile.excludedRegions} onToggle={item => change("excludedRegions", toggle(profile.excludedRegions, item))} idPrefix="region" format={item => regionLabels[item][locale]}/>
-        <Choices legend={t("需要排除的动作模式（选填）", "Movement patterns to exclude (optional)")} options={typedKeys(patternLabels)} picked={profile.excludedPatterns} onToggle={item => change("excludedPatterns", toggle(profile.excludedPatterns, item))} idPrefix="pattern" format={item => patternLabels[item][locale]}/>
-        <details><summary className="text-link small">{t("按名称排除具体动作（选填）", "Exclude individual exercises (optional)")}</summary>
-          <div className="choice-group mt-3">{catalog.exercises.map(exercise => <label className="choice" key={exercise.id}><input type="checkbox" checked={profile.excludedExercises.includes(exercise.id)} onChange={() => change("excludedExercises", toggle(profile.excludedExercises, exercise.id))}/>{exercise.name[locale]}</label>)}</div>
-        </details>
-      </>}
-      {step === 4 && <>
-        <p className="muted">{t("选填近期完成的训练组。只有相同动作、余力和实际可用重量档位都明确时，才估算起始重量。", "Optional: enter recent sets. Starting loads require a matching exercise, known reps in reserve, and available weight increments.")}</p>
-        {benchmarkFields.map((item, index) => {
-          const exercise = catalog.exercises.find(entry => entry.id === item.exerciseId);
-          return <fieldset className="panel stack" key={index}><legend>{t(`训练组 ${index + 1}`, `Set ${index + 1}`)}</legend>
-            <label className="field">{t("动作", "Exercise")}<select value={item.exerciseId} onChange={e => changeBenchmark(index, "exerciseId", e.target.value)}><option value="">{t("请选择", "Choose an exercise")}</option>{catalog.exercises.filter(entry => entry.mode !== "bodyweight" && entry.mode !== "band" && entry.equipment.every(equipment => profile.equipment.includes(equipment))).map(entry => <option key={entry.id} value={entry.id}>{entry.name[locale]}</option>)}</select></label>
-            <div className="cols"><label className="field">{t("训练日期", "Training date")}<input type="date" max={localDate()} value={item.date} onChange={e => changeBenchmark(index, "date", e.target.value)}/></label><label className="field">{exercise?.mode === "perHand" ? t("单只哑铃重量 (kg)", "Per-dumbbell weight (kg)") : exercise?.mode === "stack" ? t("器械重量 (kg)", "Machine setting (kg)") : t("总重量 (kg)", "Total load (kg)")}<input type="number" min=".001" max="500" step=".001" value={item.kg} onChange={e => changeBenchmark(index, "kg", e.target.value)}/></label><label className="field">{t("完成次数", "Reps completed")}<input type="number" value={item.reps} min="1" max="100" onChange={e => changeBenchmark(index, "reps", e.target.value)}/></label><label className="field">{t("余力 RIR（选填）", "Reps in reserve (optional)")}<input type="number" min="0" max="10" value={item.rir} onChange={e => changeBenchmark(index, "rir", e.target.value)}/></label></div>
-            <label className="field">{t("确实可用的重量档位（选填，kg）", "Available load settings (optional, kg)")}<input placeholder="8, 10, 12" value={item.available} onChange={e => changeBenchmark(index, "available", e.target.value)}/><small>{t("用逗号分隔，计重方式与上面一致。", "Separate values with commas and use the same load convention.")}</small></label>
-            <div><Button variant="quiet" onClick={() => setBenchmarkFields(current => current.filter((_, i) => i !== index))}><Trash2 size={16}/>{t("移除训练组", "Remove set")}</Button></div>
-          </fieldset>;
-        })}
-        <div><Button variant="secondary" disabled={benchmarkFields.length >= 5} onClick={() => setBenchmarkFields(current => [...current, newBenchmark()])}><Plus size={17}/>{t("添加近期训练组", "Add a recent set")}</Button></div>
-      </>}
-    </div>}
+      <header className="screen-header">
+        <div>
+          <h1 ref={title} tabIndex={-1}>
+            {titles[step]}
+          </h1>
+          <p>
+            {step === 0
+              ? t("选出目标与经验水平，无需繁琐填写历史数字。", "Pick your goal and experience level—no tedious spreadsheets required.")
+              : step === 1
+                ? t("选择常去的训练场景，系统自动匹配器材与合理休息日。", "Pick your training environment and weekly rhythm.")
+                : step === 2
+                  ? t("点选想重点加强的部位，没有特殊需求可直接生成计划。", "Tap muscles to emphasize or joints to protect—or skip straight to your plan.")
+                  : t("随时可在下方直接增减天数、时长或切换分化方式。", "Fine-tune days, duration, or split right here before activating.")}
+          </p>
+        </div>
+      </header>
 
-    {step > 0 && guardChanged && <div className="alert danger" role="alert">{t("训练安全状态已更新。请重新完成筛查。", "Your safety status has changed. Complete screening again.")}</div>}
-    {step === 5 && !guardChanged && preview && (preview.status === "blocked" ?
-      <div className="panel stack" role="alert"><h2>{t("当前条件下无法生成计划", "No plan fits the current constraints")}</h2><ReasonList reasons={preview.reasons}/></div> :
-      <PlanOverview plan={preview.plan} preview limited={preview.status === "limited"}/>)}
-    {message && <div className="alert danger" role="alert">{message}</div>}
-    {step === 5 && !guardChanged && preview?.status !== "blocked" && state.sessions.some(session => session.status === "inProgress") && <div className="alert info">{t("启用新计划将结束进行中的训练，已记录的组会保留。", "Activating a new plan ends the session in progress and keeps its logged sets.")}</div>}
-    <div className="button-row">
-      {step > 0 && guardChanged && <Button onClick={screenAgain}>{t("重新筛查", "Repeat screening")}</Button>}
-      {step > 0 && !guardChanged && <Button variant="secondary" onClick={() => { setMessage(""); setStep(step - 1); }}><ArrowLeft size={17}/>{t("上一步", "Back")}</Button>}
-      {step < 5 && (step === 0 || !guardChanged) && <Button data-testid="onboarding-next" disabled={pending} onClick={() => void forward()}>{step === 4 ? t("预览计划", "Preview plan") : t("下一步", "Continue")}<ArrowRight size={17}/></Button>}
-      {step === 5 && !guardChanged && preview?.status !== "blocked" && <Button data-testid="activate-plan" disabled={pending} onClick={() => void activate()}><Check size={18}/>{pending ? t("正在保存计划…", "Saving your plan…") : t("启用这份计划", "Activate this plan")}</Button>}
-    </div>
-    {step === 0 && <p className="muted small flex items-start gap-2"><ClipboardList size={16}/>{t("筛查用于判断应用能否提供一般抗阻训练安排。", "Screening determines whether the app can provide a general resistance-training plan.")}</p>}
-  </section>;
+      {step < 3 && (
+        <div className="panel stack">
+          {step === 0 && (
+            <>
+              {(state.painPaused || pendingSafetyId) && (
+                <div className="alert danger">
+                  <ShieldAlert size={19} />
+                  {t("训练建议处于暂停状态。确认恢复且无异常不适后，即可重新生成计划。", "Recommendations are paused. Confirm you are ready before generating a new plan.")}
+                </div>
+              )}
+
+              <fieldset className="stack">
+                <legend>{t("1. 你的主要训练目标", "1. Primary training goal")}</legend>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {GOAL_CONFIG.map(({ id, Icon, zhHint, enHint }) => {
+                    const active = profile.goal === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        data-testid={`goal-${id}`}
+                        aria-pressed={active}
+                        onClick={() => change("goal", id)}
+                        className="flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-all"
+                        style={{
+                          background: active ? "var(--tint)" : "var(--surface-subtle)",
+                          borderColor: active ? "var(--accent)" : "var(--line)",
+                        }}
+                      >
+                        <span
+                          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
+                          style={{
+                            background: active ? "var(--accent)" : "var(--surface-alt)",
+                            color: active ? "var(--accent-ink)" : "var(--muted)",
+                          }}
+                        >
+                          <Icon size={19} />
+                        </span>
+                        <span className="grid gap-0.5">
+                          <strong className="text-sm font-bold">{goalLabels[id][locale]}</strong>
+                          <span className="muted text-xs">{t(zhHint, enHint)}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <fieldset className="stack">
+                <legend>{t("2. 你的力量训练经验", "2. Training experience")}</legend>
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  {(["beginner", "intermediate", "advanced"] as const).map((lvl) => {
+                    const active = profile.experience === lvl;
+                    const Icon = EXP_ICONS[lvl];
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        data-testid={`exp-${lvl}`}
+                        aria-pressed={active}
+                        onClick={() => change("experience", lvl)}
+                        className="grid content-start gap-2 rounded-2xl border p-3.5 text-left transition-all"
+                        style={{
+                          background: active ? "var(--tint)" : "var(--surface-subtle)",
+                          borderColor: active ? "var(--accent)" : "var(--line)",
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <Icon size={18} className={active ? "text-[var(--accent)]" : "text-[var(--muted)]"} />
+                          {active && <Check size={16} className="text-[var(--accent)]" />}
+                        </div>
+                        <strong className="text-sm font-bold">{experienceLabels[lvl].label[locale]}</strong>
+                        <span className="muted text-xs leading-snug">{experienceLabels[lvl].desc[locale]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <fieldset className="stack rounded-2xl border border-[var(--line)] bg-[var(--surface-subtle)] p-4">
+                <legend className="mb-1 flex items-center gap-2 text-sm font-bold">
+                  <ShieldCheck size={17} className="text-[var(--accent)]" />
+                  {t("3. 安全与适用范围确认", "3. Readiness & safety check")}
+                </legend>
+                <div className="grid gap-2.5">
+                  <label className="choice justify-between">
+                    <span>{t("我确认年龄在 18–64 岁之间", "I confirm I am between 18 and 64 years old")}</span>
+                    <input
+                      type="checkbox"
+                      data-testid="age-confirm"
+                      checked={profile.ageConfirmed}
+                      onChange={(e) => change("ageConfirmed", e.target.checked)}
+                    />
+                  </label>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      data-testid="screening-clear"
+                      aria-pressed={profile.screening === "clear"}
+                      onClick={() => change("screening", "clear")}
+                      className="choice justify-center font-semibold"
+                    >
+                      <Check size={16} />
+                      {t("目前状态良好，无运动禁忌不适", "Feeling good, ready to train")}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="screening-flagged"
+                      aria-pressed={profile.screening === "flagged"}
+                      onClick={() => change("screening", "flagged")}
+                      className="choice justify-center font-semibold"
+                    >
+                      <ShieldAlert size={16} />
+                      {t("有新发疼痛、胸闷或不适", "Have pain or unusual symptoms")}
+                    </button>
+                  </div>
+                </div>
+              </fieldset>
+            </>
+          )}
+
+          {step === 1 && (
+            <>
+              <fieldset className="stack">
+                <legend>{t("1. 你平时在哪里训练？", "1. Where do you train?")}</legend>
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  {[
+                    { id: "bodyweight" as const, Icon: Home, zh: "纯徒手居家", en: "Bodyweight only", subZh: "零器械 · 随时随地", subEn: "No gear needed" },
+                    { id: "homeDumbbell" as const, Icon: Dumbbell, zh: "家用哑铃 / 弹力带", en: "Home Dumbbell", subZh: "哑铃 + 弹力带 + 凳子", subEn: "Dumbbells, bands, bench" },
+                    { id: "gym" as const, Icon: Building2, zh: "商业健身房", en: "Full Gym", subZh: "杠铃 / 龙门架 / 固定器械", subEn: "Barbells, cables & machines" },
+                  ].map(({ id, Icon, zh, en, subZh, subEn }) => {
+                    const active = profile.equipmentPreset === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        data-testid={`preset-${id}`}
+                        aria-pressed={active}
+                        onClick={() => applyPreset(id)}
+                        className="grid content-start gap-1.5 rounded-2xl border p-3.5 text-left transition-all"
+                        style={{
+                          background: active ? "var(--tint)" : "var(--surface-subtle)",
+                          borderColor: active ? "var(--accent)" : "var(--line)",
+                        }}
+                      >
+                        <Icon size={20} className={active ? "text-[var(--accent)]" : "text-[var(--muted)]"} />
+                        <strong className="text-sm font-bold">{t(zh, en)}</strong>
+                        <span className="muted text-xs">{t(subZh, subEn)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <details className="rounded-2xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3.5">
+                  <summary className="flex items-center justify-between text-xs font-semibold text-[var(--muted)]">
+                    {t(`微调具体器械（已选 ${profile.equipment.length} 项）`, `Customize equipment (${profile.equipment.length} selected)`)}
+                    <ChevronDown size={15} />
+                  </summary>
+                  <div className="choice-group mt-3">
+                    {typedKeys(equipmentLabels).map((item) => (
+                      <label key={item} className="choice">
+                        <input
+                          type="checkbox"
+                          data-testid={`equipment-${item}`}
+                          checked={profile.equipment.includes(item)}
+                          onChange={() => {
+                            setProfile((cur) => ({
+                              ...cur,
+                              equipmentPreset: "custom",
+                              equipment: toggle(cur.equipment, item),
+                            }));
+                          }}
+                        />
+                        {equipmentLabels[item][locale]}
+                      </label>
+                    ))}
+                  </div>
+                </details>
+              </fieldset>
+
+              <fieldset className="stack">
+                <legend>{t("2. 每周练几天？", "2. Days per week")}</legend>
+                <div className="grid grid-cols-4 gap-2">
+                  {[2, 3, 4, 5].map((count) => {
+                    const active = profile.maxDays === count;
+                    return (
+                      <button
+                        key={count}
+                        type="button"
+                        data-testid={`freq-${count}`}
+                        aria-pressed={active}
+                        onClick={() => setFrequency(count)}
+                        className="quick-pill !h-12 !rounded-2xl"
+                      >
+                        {count} {t("天", "d")}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="space-y-1.5">
+                  <span className="muted text-xs">{t("系统已为你间隔排好训练日，点击可调整偏好日期：", "Recommended spacing (tap to customize days):")}</span>
+                  <div className="choice-group">
+                    {weekdays.map((day) => (
+                      <label key={day} className="choice !min-h-[38px] !px-2.5 !py-1 text-xs">
+                        <input
+                          type="checkbox"
+                          data-testid={`day-${day}`}
+                          checked={profile.days.includes(day)}
+                          onChange={() => change("days", toggle(profile.days, day))}
+                        />
+                        {locale === "zh" ? weekdayLabels[day].zh : weekdayLabels[day].en.slice(0, 3)}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </fieldset>
+
+              <fieldset className="stack">
+                <legend>{t("3. 每次训练时长上限", "3. Session duration")}</legend>
+                <div className="grid grid-cols-4 gap-2">
+                  {[25, 45, 60, 75].map((mins) => {
+                    const active = profile.minutes === mins;
+                    return (
+                      <button
+                        key={mins}
+                        type="button"
+                        data-testid={`minutes-${mins}`}
+                        aria-pressed={active}
+                        onClick={() => change("minutes", mins)}
+                        className="quick-pill !h-12 !rounded-2xl"
+                      >
+                        {mins} {t("分", "m")}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            </>
+          )}
+
+          {step === 2 && (
+            <>
+              <fieldset className="stack">
+                <legend>{t("1. 重点想加强哪些部位？（可选，点击人体图或标签）", "1. Muscles to prioritize (optional)")}</legend>
+                <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-subtle)] p-4">
+                  <BodyMap
+                    locale={locale}
+                    mode="select"
+                    selected={profile.priorityMuscles}
+                    onToggle={(muscle) => change("priorityMuscles", toggle(profile.priorityMuscles, muscle))}
+                  />
+                  <div className="choice-group mt-3 justify-center">
+                    {typedKeys(muscleLabels).map((muscle) => (
+                      <button
+                        key={muscle}
+                        type="button"
+                        className="quick-pill !rounded-full"
+                        data-testid={`priority-${muscle}`}
+                        aria-pressed={profile.priorityMuscles.includes(muscle)}
+                        onClick={() => change("priorityMuscles", toggle(profile.priorityMuscles, muscle))}
+                      >
+                        {muscleLabels[muscle][locale]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </fieldset>
+
+              <fieldset className="stack">
+                <legend>{t("2. 需要回避或保护的关节部位（可选）", "2. Joints to protect (optional)")}</legend>
+                <div className="choice-group">
+                  {QUICK_REGIONS.map((region) => (
+                    <label key={region} className="choice">
+                      <input
+                        type="checkbox"
+                        data-testid={`region-${region}`}
+                        checked={profile.excludedRegions.includes(region)}
+                        onChange={() => change("excludedRegions", toggle(profile.excludedRegions, region))}
+                      />
+                      {regionLabels[region][locale]}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className="stack">
+                <legend>{t("3. 分化方式偏好", "3. Split preference")}</legend>
+                <div className="choice-group">
+                  {(["auto", "full", "upperLower", "ppl"] as SplitPreference[]).map((sp) => (
+                    <button
+                      key={sp}
+                      type="button"
+                      className="quick-pill !rounded-xl !px-3.5"
+                      aria-pressed={(profile.splitPreference ?? "auto") === sp}
+                      onClick={() => change("splitPreference", sp)}
+                    >
+                      {splitLabels[sp][locale]}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            </>
+          )}
+        </div>
+      )}
+
+      {step > 0 && guardChanged && (
+        <div className="alert danger" role="alert">
+          {t("训练安全状态已更新。请重新完成安全确认。", "Your safety status has changed. Complete the safety check again.")}
+        </div>
+      )}
+
+      {step === 3 && !guardChanged && preview && (
+        <>
+          {/* Live Plan Quick-Tweaker */}
+          <section className="panel flex flex-wrap items-center justify-between gap-3 py-3.5 px-4">
+            <span className="text-xs font-bold text-[var(--muted)]">{t("实时微调：", "Quick adjust:")}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {[2, 3, 4, 5].map((cnt) => (
+                <button
+                  key={cnt}
+                  type="button"
+                  className="quick-pill !h-8"
+                  aria-pressed={profile.maxDays === cnt}
+                  onClick={() => regenerateFromPreview({ ...profile, maxDays: cnt, days: RECOMMENDED_DAYS[cnt] })}
+                >
+                  {cnt}{t("天", "d")}
+                </button>
+              ))}
+              <span className="text-[var(--line)]">|</span>
+              {[25, 45, 60].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className="quick-pill !h-8"
+                  aria-pressed={profile.minutes === m}
+                  onClick={() => regenerateFromPreview({ ...profile, minutes: m })}
+                >
+                  {m}{t("分", "m")}
+                </button>
+              ))}
+              <span className="text-[var(--line)]">|</span>
+              {(["auto", "full", "upperLower", "ppl"] as SplitPreference[]).map((sp) => (
+                <button
+                  key={sp}
+                  type="button"
+                  className="quick-pill !h-8"
+                  aria-pressed={(profile.splitPreference ?? "auto") === sp}
+                  onClick={() => regenerateFromPreview({ ...profile, splitPreference: sp })}
+                >
+                  {splitLabels[sp][locale]}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {preview.status === "blocked" ? (
+            <div className="panel stack" role="alert">
+              <h2>{t("当前条件下无法生成计划", "No plan fits the current constraints")}</h2>
+              <ReasonList reasons={preview.reasons} />
+            </div>
+          ) : (
+            <PlanOverview plan={preview.plan} preview limited={preview.status === "limited"} />
+          )}
+        </>
+      )}
+
+      {message && (
+        <div className="alert danger" role="alert">
+          {message}
+        </div>
+      )}
+
+      {step === 3 && !guardChanged && preview?.status !== "blocked" && state.sessions.some((session) => session.status === "inProgress") && (
+        <div className="alert info">
+          {t("启用新计划将结束进行中的训练，已记录的组会保留。", "Activating a new plan ends the session in progress and keeps its logged sets.")}
+        </div>
+      )}
+
+      <div className="button-row">
+        {step > 0 && guardChanged && <Button onClick={screenAgain}>{t("重新确认", "Restart check")}</Button>}
+        {step > 0 && !guardChanged && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setMessage("");
+              setStep(step - 1);
+            }}
+          >
+            <ArrowLeft size={17} />
+            {t("上一步", "Back")}
+          </Button>
+        )}
+        {step < 3 && (step === 0 || !guardChanged) && (
+          <Button data-testid="onboarding-next" disabled={pending} onClick={() => void forward()}>
+            {step === 2 ? t("立即生成计划", "Generate my plan") : t("下一步", "Continue")}
+            <ArrowRight size={17} />
+          </Button>
+        )}
+        {step === 3 && !guardChanged && preview?.status !== "blocked" && (
+          <Button data-testid="activate-plan" disabled={pending} onClick={() => void activate()}>
+            <Check size={18} />
+            {pending ? t("正在保存计划…", "Saving your plan…") : t("启用这份计划", "Activate this plan")}
+          </Button>
+        )}
+      </div>
+    </section>
+  );
 }

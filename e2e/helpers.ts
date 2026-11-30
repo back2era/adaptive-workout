@@ -2,13 +2,9 @@ import { expect, type Page } from "@playwright/test";
 
 export async function previewGuestPlan(page: Page) {
   await page.goto("/onboarding/");
-  await page.getByTestId("age-input").fill("32");
-  await page.getByTestId("screening").selectOption("clear");
+  await page.getByTestId("screening-clear").click();
   await page.getByTestId("onboarding-next").click();
-  await page.getByTestId("minutes").fill("35");
-  await page.getByTestId("onboarding-next").click();
-  await page.getByTestId("onboarding-next").click();
-  await page.getByTestId("equipment-dumbbell").check();
+  await page.getByTestId("preset-homeDumbbell").click();
   await page.getByTestId("onboarding-next").click();
   await page.getByTestId("onboarding-next").click();
   await expect(page.getByTestId("activate-plan")).toBeVisible();

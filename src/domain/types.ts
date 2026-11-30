@@ -3,9 +3,44 @@ export type Theme = "system" | "light" | "dark";
 export type Translation = Record<Locale, string>;
 export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type Goal = "strength" | "muscle" | "fatLoss" | "fitness";
-export type EquipmentId = "dumbbell" | "band" | "bandAnchor" | "bench" | "barbell" | "rack" | "safeties" | "cable" | "legPress" | "legCurl" | "chestPress" | "latPulldown" | "seatedRow";
-export type MuscleId = "quads" | "glutes" | "hamstrings" | "chest" | "back" | "shoulders" | "biceps" | "triceps" | "core" | "calves";
-export type PatternId = "squat" | "hinge" | "push" | "pull" | "core" | "calf" | "arms" | "shoulders" | "kneeFlexion";
+export type ExperienceLevel = "beginner" | "intermediate" | "advanced";
+export type EquipmentPreset = "bodyweight" | "homeDumbbell" | "gym" | "custom";
+export type SplitPreference = "auto" | "full" | "upperLower" | "ppl";
+export type EquipmentId =
+  | "dumbbell"
+  | "band"
+  | "bandAnchor"
+  | "bench"
+  | "barbell"
+  | "rack"
+  | "safeties"
+  | "cable"
+  | "legPress"
+  | "legCurl"
+  | "chestPress"
+  | "latPulldown"
+  | "seatedRow";
+export type MuscleId =
+  | "quads"
+  | "glutes"
+  | "hamstrings"
+  | "chest"
+  | "back"
+  | "shoulders"
+  | "biceps"
+  | "triceps"
+  | "core"
+  | "calves";
+export type PatternId =
+  | "squat"
+  | "hinge"
+  | "push"
+  | "pull"
+  | "core"
+  | "calf"
+  | "arms"
+  | "shoulders"
+  | "kneeFlexion";
 export type RegionId = "shoulder" | "elbow" | "wrist" | "back" | "hip" | "knee" | "ankle";
 export type WeightedMode = "total" | "perHand" | "stack";
 export type LoadMode = WeightedMode | "bodyweight" | "band";
@@ -29,6 +64,9 @@ export interface TrainingProfile {
   maxDays: number;
   minutes: number;
   equipment: EquipmentId[];
+  experience?: ExperienceLevel;
+  equipmentPreset?: EquipmentPreset;
+  splitPreference?: SplitPreference;
   trainingMonths: number | null;
   consistentWeeks: number | null;
   technique: "independent" | "learning" | "unknown";
@@ -75,7 +113,10 @@ export interface PlanReason {
   params?: Record<string, string | number>;
 }
 
-export type SubstitutePrescription = Pick<ExercisePrescription, "exerciseId" | "sets" | "reps" | "rir" | "restSeconds" | "initialLoadGrams">;
+export type SubstitutePrescription = Pick<
+  ExercisePrescription,
+  "exerciseId" | "sets" | "reps" | "rir" | "restSeconds" | "initialLoadGrams"
+>;
 
 export interface ExercisePrescription {
   exerciseId: string;
@@ -89,7 +130,7 @@ export interface ExercisePrescription {
 
 export interface PlanDay {
   weekday: Weekday;
-  kind: "rest" | "full" | "upper" | "lower";
+  kind: "rest" | "full" | "upper" | "lower" | "push" | "pull" | "legs";
   estimatedSeconds: number;
   exercises: ExercisePrescription[];
 }
@@ -100,7 +141,7 @@ export interface PlanDraft {
   asOfDate: string;
   profile: TrainingProfile;
   tier: "conservative" | "standard";
-  split: "full" | "upperLower";
+  split: "full" | "upperLower" | "ppl";
   days: PlanDay[];
   volume: Record<MuscleId, { sets: number; frequency: number }>;
   reasons: PlanReason[];
@@ -118,26 +159,27 @@ export interface StoredPlan extends PlanDraft {
 }
 
 export interface SessionExercise extends ExercisePrescription {
+  planExerciseId: string;
   name: Translation;
   mode: LoadMode;
   unilateral: boolean;
-  planExerciseId: string;
 }
 
-export type ActualLoad =
-  | { mode: WeightedMode; grams: number }
+export type SetLoad =
   | { mode: "bodyweight" }
-  | { mode: "band"; label: string | null };
+  | { mode: "band"; label: string | null }
+  | { mode: WeightedMode; grams: number };
 
 export interface SetLog {
   exerciseId: string;
   setIndex: number;
-  load: ActualLoad | null;
+  load: SetLoad | null;
   reps: number | null;
   rir: number | null;
   fatigue: number | null;
   notes: string;
   status: "completed" | "skipped" | "stopped";
+  isWarmup?: boolean;
 }
 
 export interface WorkoutSession {

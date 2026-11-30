@@ -3,7 +3,7 @@ import { createGuestPlan, previewGuestPlan } from "./helpers";
 
 test("all eight pages are available by direct navigation", async ({ page }) => {
   const routes = [
-    ["/", "你的目标。"], ["/onboarding/", "确认适用范围"], ["/dashboard/", "训练概览"],
+    ["/", "你的目标。"], ["/onboarding/", "目标与基础"], ["/dashboard/", "训练概览"],
     ["/plan/", "训练计划"], ["/workout/", "训练记录"], ["/analytics/", "训练分析"],
     ["/library/", "动作库"], ["/settings/", "设置"],
   ] as const;
@@ -57,7 +57,7 @@ test("settings require confirmation before clearing training data", async ({ pag
 test("screening warning blocks a previous plan", async ({ page }) => {
   await createGuestPlan(page);
   await page.goto("/onboarding/");
-  await page.getByTestId("screening").selectOption("flagged");
+  await page.getByTestId("screening-flagged").click();
   await page.getByTestId("onboarding-next").click();
   await expect(page.getByRole("alert").filter({ hasText: "暂停训练计划" })).toBeVisible();
   await page.goto("/workout/");
@@ -67,8 +67,8 @@ test("screening warning blocks a previous plan", async ({ page }) => {
 test("a returning user outside the age range cannot start an old plan", async ({ page }) => {
   await createGuestPlan(page);
   await page.goto("/onboarding/");
-  await page.getByTestId("age-input").fill("17");
-  await page.getByTestId("screening").selectOption("clear");
+  await page.getByTestId("age-confirm").uncheck();
+  await page.getByTestId("screening-clear").click();
   await page.getByTestId("onboarding-next").click();
   await expect(page.getByRole("alert").filter({ hasText: "18–64" })).toBeVisible();
   await page.goto("/workout/");
@@ -84,6 +84,6 @@ test("reloading another tab invalidates a preview after clearing its local data"
   await settings.getByTestId("confirm-clear-local-data").click();
   await expect(settings.getByTestId("clear-local-success")).toBeVisible();
   await page.getByRole("button", { name: "重新载入数据" }).click();
-  await expect(page.getByRole("heading", { name: "确认适用范围" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "目标与基础" })).toBeVisible();
   await expect(page.getByTestId("activate-plan")).toHaveCount(0);
 });

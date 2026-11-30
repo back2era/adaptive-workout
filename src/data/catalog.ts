@@ -12,7 +12,7 @@ function movements(pattern: PatternId, volumeMuscle: MuscleId, entries: Exercise
 }
 
 export const catalog: ExerciseCatalog = {
-  version: '1.0.0',
+  version: '2.0.0',
   exercises: [
     ...movements('squat', 'quads', [
       {
@@ -38,6 +38,22 @@ export const catalog: ExerciseCatalog = {
         cautions: { zh: '从较浅幅度开始。前脚踩稳，双脚间保留横向距离便于平衡。', en: 'Start shallow. Keep your front foot planted and leave room between your feet for balance.' },
         primary: ['quads', 'glutes'], secondary: ['core', 'calves'], equipment: [], difficulty: 2, kind: 'compound',
         regions: ['hip', 'knee', 'ankle'], mode: 'bodyweight', unilateral: true,
+      },
+      {
+        id: 'dumbbell-reverse-lunge',
+        name: { zh: '哑铃向后箭步蹲', en: 'Dumbbell Reverse Lunge' },
+        instructions: { zh: '双手持哑铃自然垂于体侧，单脚向后撤步屈膝下蹲，前脚发力蹬回站立，两侧交替或分侧完成。', en: 'Hold dumbbells at your sides, step one foot back into a lunge, and drive through your front foot to stand.' },
+        cautions: { zh: '保持躯干直立，前膝与脚尖同向，向后撤步对膝关节更友好。', en: 'Keep your torso tall and front knee tracking with your toes.' },
+        primary: ['quads', 'glutes'], secondary: ['hamstrings', 'core'], equipment: ['dumbbell'], difficulty: 1, kind: 'compound',
+        regions: ['hip', 'knee', 'ankle'], mode: 'perHand', unilateral: true,
+      },
+      {
+        id: 'bulgarian-split-squat',
+        name: { zh: '保加利亚分腿蹲', en: 'Bulgarian Split Squat' },
+        instructions: { zh: '后脚脚背搭在训练凳上，双手持哑铃，前脚踩稳垂直下蹲至大腿接近水平后蹬起。', en: 'Rest one rear foot on a bench with dumbbells in hand. Lower straight down over the front leg, then press back up.' },
+        cautions: { zh: '先徒手找好站距再拿哑铃，控制下放速度避免膝盖内扣。', en: 'Find your stance unloaded first and keep your front knee stable.' },
+        primary: ['quads', 'glutes'], secondary: ['core'], equipment: ['dumbbell', 'bench'], difficulty: 2, kind: 'compound',
+        regions: ['hip', 'knee', 'ankle'], mode: 'perHand', unilateral: true,
       },
       {
         id: 'machine-leg-press',
@@ -81,8 +97,32 @@ export const catalog: ExerciseCatalog = {
         primary: ['glutes'], secondary: ['hamstrings', 'core'], equipment: ['dumbbell'], difficulty: 1, kind: 'compound',
         regions: ['back', 'hip', 'knee'], mode: 'total', unilateral: false,
       },
+      {
+        id: 'bench-hip-thrust',
+        name: { zh: '训练凳哑铃臀推', en: 'Dumbbell Hip Thrust' },
+        instructions: { zh: '上背肩胛骨下缘靠在训练凳边缘，哑铃放髋部，双脚踩地，发力夹臀将髋部推至与地面平行。', en: 'Rest your upper back against a bench with a dumbbell across your hips. Drive through your heels until hips align with torso.' },
+        cautions: { zh: '下巴微收看向正前方，避免过度反弓腰椎。', en: 'Keep your chin slightly tucked and avoid over-arching your lower back at the top.' },
+        primary: ['glutes'], secondary: ['hamstrings', 'quads'], equipment: ['dumbbell', 'bench'], difficulty: 2, kind: 'compound',
+        regions: ['back', 'hip', 'knee'], mode: 'total', unilateral: false,
+      },
+      {
+        id: 'barbell-hip-thrust',
+        name: { zh: '杠铃臀推', en: 'Barbell Hip Thrust' },
+        instructions: { zh: '上背靠在训练凳上，垫好杠铃护垫放在髋折处，呼气发力顶髋至水平，顶峰停顿 1 秒后缓慢下放。', en: 'Brace your upper back on a bench with a padded barbell over your hips. Drive hips to full extension, pause briefly, and lower smoothly.' },
+        cautions: { zh: '使用护垫保护髋骨，确保小腿在顶峰时基本垂直地面。', en: 'Pad the bar and position feet so shins are vertical at the top.' },
+        primary: ['glutes'], secondary: ['hamstrings', 'quads'], equipment: ['barbell', 'bench'], difficulty: 2, kind: 'compound',
+        regions: ['back', 'hip', 'knee'], mode: 'total', unilateral: false,
+      },
     ]),
     ...movements('hinge', 'hamstrings', [
+      {
+        id: 'band-good-morning',
+        name: { zh: '弹力带早安式体前屈', en: 'Band Good Morning' },
+        instructions: { zh: '双脚踩住弹力带两端，另一端绕过颈后肩背。微屈膝，向后推髋俯身至大腿后侧明显拉伸后夹臀站直。', en: 'Stand on a resistance band and loop the top behind your upper back. Soften your knees, hinge your hips back, then drive forward to stand.' },
+        cautions: { zh: '全程保持脊柱中立，不要弯腰含胸。', en: 'Maintain a neutral spine throughout the hinge.' },
+        primary: ['hamstrings', 'glutes'], secondary: ['back', 'core'], equipment: ['band'], difficulty: 1, kind: 'compound',
+        regions: ['back', 'hip', 'knee'], mode: 'band', unilateral: false,
+      },
       {
         id: 'dumbbell-romanian-deadlift',
         name: { zh: '哑铃罗马尼亚硬拉', en: 'Dumbbell Romanian Deadlift' },
@@ -90,6 +130,14 @@ export const catalog: ExerciseCatalog = {
         cautions: { zh: '保持躯干稳定。到大腿后侧拉伸明显且姿势可控的位置就返回。', en: 'Keep your trunk steady. Reverse at a controlled depth where you feel tension in your hamstrings.' },
         primary: ['hamstrings', 'glutes'], secondary: ['core', 'back'], equipment: ['dumbbell'], difficulty: 2, kind: 'compound',
         regions: ['back', 'hip', 'knee', 'wrist'], mode: 'perHand', unilateral: false,
+      },
+      {
+        id: 'single-leg-dumbbell-rdl',
+        name: { zh: '单腿哑铃罗马尼亚硬拉', en: 'Single-leg Dumbbell RDL' },
+        instructions: { zh: '单脚站稳微屈膝，另一腿向后伸直保持平衡，俯身送髋让哑铃贴近支撑腿下降，再夹臀站直。', en: 'Balance on one slightly bent leg while extending the other back. Hinge forward lowering the dumbbell near your shin, then stand.' },
+        cautions: { zh: '保持骨盆水平不翻转，可先轻扶墙面或训练凳练习平衡。', en: 'Keep hips square to the floor; lightly hold a support if needed for balance.' },
+        primary: ['hamstrings', 'glutes'], secondary: ['core', 'calves'], equipment: ['dumbbell'], difficulty: 2, kind: 'compound',
+        regions: ['back', 'hip', 'knee', 'ankle'], mode: 'perHand', unilateral: true,
       },
       {
         id: 'barbell-romanian-deadlift',
@@ -135,11 +183,27 @@ export const catalog: ExerciseCatalog = {
       },
       {
         id: 'dumbbell-bench-press',
-        name: { zh: '哑铃卧推', en: 'Dumbbell Bench Press' },
+        name: { zh: '哑铃平板卧推', en: 'Dumbbell Bench Press' },
         instructions: { zh: '仰卧在训练凳上，双脚踩稳。哑铃降到胸部两侧，再推至胸部上方。', en: 'Lie on a bench with your feet planted. Lower the dumbbells to either side of your chest, then press up above it.' },
         cautions: { zh: '限制下降幅度至肩可舒适控制的位置。记录单手哑铃重量。', en: 'Limit the descent to a range you can control comfortably at the shoulder. Record the weight in one hand.' },
         primary: ['chest'], secondary: ['triceps', 'shoulders'], equipment: ['dumbbell', 'bench'], difficulty: 2, kind: 'compound',
         regions: ['shoulder', 'elbow', 'wrist'], mode: 'perHand', unilateral: false,
+      },
+      {
+        id: 'dumbbell-incline-press',
+        name: { zh: '上斜哑铃卧推', en: 'Incline Dumbbell Press' },
+        instructions: { zh: '将训练凳调至 30–45° 上斜，双手持哑铃置于上胸两侧，稳定向上推起并控制回落。', en: 'Set an adjustable bench to 30–45°. Press the dumbbells up over your upper chest and lower under control.' },
+        cautions: { zh: '不要把角度调得过高以免过多借力肩前束，大臂与躯干保持约 45° 夹角。', en: 'Keep bench incline moderate (30–45°) and elbows tucked around 45°.' },
+        primary: ['chest'], secondary: ['shoulders', 'triceps'], equipment: ['dumbbell', 'bench'], difficulty: 2, kind: 'compound',
+        regions: ['shoulder', 'elbow', 'wrist'], mode: 'perHand', unilateral: false,
+      },
+      {
+        id: 'barbell-bench-press',
+        name: { zh: '杠铃平板卧推', en: 'Barbell Bench Press' },
+        instructions: { zh: '仰卧训练凳上，肩胛后缩下沉，出杠稳住后缓慢下放至下胸线轻触，再发力推回起点。', en: 'Lie on a bench with scapulae retracted. Unrack the bar, lower to your lower chest with control, and press back up.' },
+        cautions: { zh: '设置好安全保护杆或确认安全位置后再上大重量，手腕保持中立。', en: 'Set rack safeties appropriately and keep wrists stacked directly over forearms.' },
+        primary: ['chest'], secondary: ['triceps', 'shoulders'], equipment: ['barbell', 'bench', 'rack', 'safeties'], difficulty: 2, kind: 'compound',
+        regions: ['shoulder', 'elbow', 'wrist'], mode: 'total', unilateral: false,
       },
       {
         id: 'machine-chest-press',
@@ -149,8 +213,24 @@ export const catalog: ExerciseCatalog = {
         primary: ['chest'], secondary: ['triceps', 'shoulders'], equipment: ['chestPress'], difficulty: 1, kind: 'compound',
         regions: ['shoulder', 'elbow', 'wrist'], mode: 'stack', unilateral: false,
       },
+      {
+        id: 'cable-chest-fly',
+        name: { zh: '龙门架绳索夹胸', en: 'Cable Chest Fly' },
+        instructions: { zh: '站在双侧滑轮中间，呈弓箭步站稳，肘微屈保持固定弧度，将把手向前合拢至胸前。', en: 'Stand centered between cable pulleys in a staggered stance. Keep a slight bend in your elbows as you bring the handles together in front of your chest.' },
+        cautions: { zh: '不要过度向后拉伸肩关节前侧，保持肘角稳定。', en: 'Avoid over-stretching the front shoulder at the start and keep elbow bend constant.' },
+        primary: ['chest'], secondary: ['shoulders'], equipment: ['cable'], difficulty: 1, kind: 'isolation',
+        regions: ['shoulder', 'elbow'], mode: 'stack', unilateral: false,
+      },
     ]),
     ...movements('push', 'shoulders', [
+      {
+        id: 'pike-push-up',
+        name: { zh: '折刀俯卧撑', en: 'Pike Push-up' },
+        instructions: { zh: '呈倒 V 形支撑，臀部抬高，屈肘让头顶斜向前下方靠近地面后推起。', en: 'Set up in an inverted V pike position. Bend your elbows to lower your head forward toward the floor, then press back up.' },
+        cautions: { zh: '如果核心或肩部力量不足，先减小幅度或先练哑铃推举。', en: 'Use a partial range if needed and stop if you feel neck or wrist strain.' },
+        primary: ['shoulders'], secondary: ['triceps', 'chest', 'core'], equipment: [], difficulty: 2, kind: 'compound',
+        regions: ['shoulder', 'elbow', 'wrist'], mode: 'bodyweight', unilateral: false,
+      },
       {
         id: 'dumbbell-overhead-press',
         name: { zh: '站姿哑铃肩推', en: 'Standing Dumbbell Overhead Press' },
@@ -166,6 +246,14 @@ export const catalog: ExerciseCatalog = {
         cautions: { zh: '采用舒适握距。确保训练凳稳定，腰背保持自然。', en: 'Use a comfortable grip width. Make sure the bench is stable and keep a natural back position.' },
         primary: ['shoulders'], secondary: ['triceps'], equipment: ['dumbbell', 'bench'], difficulty: 2, kind: 'compound',
         regions: ['shoulder', 'elbow', 'wrist', 'back'], mode: 'perHand', unilateral: false,
+      },
+      {
+        id: 'barbell-overhead-press',
+        name: { zh: '站姿杠铃推举', en: 'Barbell Overhead Press' },
+        instructions: { zh: '从架上出杠置于锁骨上方，收紧臀腹，垂直向上推起杠铃至头顶锁定，再控制落回锁骨处。', en: 'Unrack the bar to your upper chest. Brace your glutes and core, press straight overhead, and lower with control.' },
+        cautions: { zh: '避免用腰椎过度反弓借力，先从空杆或轻重量练熟路径。', en: 'Brace your abs to prevent excessive lower-back arch; start light to learn the bar path.' },
+        primary: ['shoulders'], secondary: ['triceps', 'core'], equipment: ['barbell', 'rack'], difficulty: 2, kind: 'compound',
+        regions: ['shoulder', 'elbow', 'wrist', 'back'], mode: 'total', unilateral: false,
       },
     ]),
     ...movements('pull', 'back', [
@@ -194,6 +282,14 @@ export const catalog: ExerciseCatalog = {
         regions: ['back', 'hip', 'shoulder', 'elbow', 'wrist'], mode: 'perHand', unilateral: true,
       },
       {
+        id: 'barbell-row',
+        name: { zh: '杠铃俯身划船', en: 'Barbell Bent-over Row' },
+        instructions: { zh: '俯身送髋约 45°，双手正握杠铃，保持背部平直将杠拉向下腹，再缓慢下放。', en: 'Hinge to roughly 45° with a flat back. Pull the barbell toward your lower ribcage and lower under control.' },
+        cautions: { zh: '全程收紧核心保护下背，不要猛甩上身借力。', en: 'Keep your core braced to protect your lower back and avoid jerking the torso.' },
+        primary: ['back'], secondary: ['biceps', 'shoulders', 'core'], equipment: ['barbell'], difficulty: 2, kind: 'compound',
+        regions: ['back', 'hip', 'shoulder', 'elbow', 'wrist'], mode: 'total', unilateral: false,
+      },
+      {
         id: 'machine-seated-row',
         name: { zh: '坐姿器械划船', en: 'Machine Seated Row' },
         instructions: { zh: '调整座位与胸垫，把把手拉向躯干两侧，再慢慢放回。', en: 'Adjust the seat and chest pad. Pull the handles toward the sides of your torso, then return slowly.' },
@@ -202,11 +298,27 @@ export const catalog: ExerciseCatalog = {
         regions: ['shoulder', 'elbow', 'wrist', 'back'], mode: 'stack', unilateral: false,
       },
       {
+        id: 'cable-seated-row',
+        name: { zh: '绳索坐姿划船', en: 'Seated Cable Row' },
+        instructions: { zh: '坐稳双脚踩踏板，微屈膝保持脊柱直立，将 V 形把手拉向腹部两侧并夹紧肩胛。', en: 'Sit tall with feet on the platform and slight knee bend. Pull the cable handle toward your midsection, squeezing your shoulder blades.' },
+        cautions: { zh: '避免过度前后摇晃躯干，还原时让肩胛自然前伸即可。', en: 'Keep torso upright without excessive swinging.' },
+        primary: ['back'], secondary: ['biceps', 'shoulders'], equipment: ['cable'], difficulty: 1, kind: 'compound',
+        regions: ['shoulder', 'elbow', 'wrist', 'back'], mode: 'stack', unilateral: false,
+      },
+      {
         id: 'machine-lat-pulldown',
         name: { zh: '高位下拉', en: 'Lat Pulldown' },
         instructions: { zh: '坐稳并调好大腿压垫。把把手向胸部上方拉，再控制向上还原。', en: 'Sit securely under the thigh pad. Pull the handle toward your upper chest, then let it rise under control.' },
         cautions: { zh: '在身体前方完成动作，避免用大幅度后仰把把手拉下。', en: 'Pull in front of your body and avoid using a large backward lean to move the handle.' },
         primary: ['back'], secondary: ['biceps', 'shoulders'], equipment: ['latPulldown'], difficulty: 1, kind: 'compound',
+        regions: ['shoulder', 'elbow', 'wrist', 'back'], mode: 'stack', unilateral: false,
+      },
+      {
+        id: 'cable-lat-pulldown',
+        name: { zh: '绳索宽距高位下拉', en: 'Cable Wide-grip Pulldown' },
+        instructions: { zh: '坐在高位滑轮下，宽握横杆，沉肩向下拉至上胸前，顶峰停顿后缓慢放回。', en: 'Sit under a high cable pulley with a wide grip. Depress your shoulders and pull the bar to your upper chest.' },
+        cautions: { zh: '避免耸肩或把横杆拉到颈后，保持下拉路径在体前。', en: 'Avoid pulling behind the neck or shrugging your shoulders up.' },
+        primary: ['back'], secondary: ['biceps', 'shoulders'], equipment: ['cable'], difficulty: 1, kind: 'compound',
         regions: ['shoulder', 'elbow', 'wrist', 'back'], mode: 'stack', unilateral: false,
       },
     ]),
@@ -237,6 +349,22 @@ export const catalog: ExerciseCatalog = {
         primary: ['core'], secondary: ['glutes', 'shoulders'], equipment: [], difficulty: 1, kind: 'isolation',
         regions: ['back', 'hip', 'shoulder', 'wrist', 'knee'], mode: 'bodyweight', unilateral: true,
       },
+      {
+        id: 'forearm-plank',
+        name: { zh: '前臂平板支撑', en: 'Forearm Plank' },
+        instructions: { zh: '前臂与脚尖撑地，夹紧臀部并收紧腹部，保持头、背、髋成一条直线做静态或动态呼吸保持。', en: 'Support on forearms and toes with glutes and abs braced in a straight line from head to heels.' },
+        cautions: { zh: '不要塌腰或抬臀过高，感觉腰部酸胀时即停。', en: 'Avoid sagging hips; stop the set if your lower back takes over.' },
+        primary: ['core'], secondary: ['shoulders', 'glutes'], equipment: [], difficulty: 1, kind: 'isolation',
+        regions: ['back', 'shoulder', 'elbow'], mode: 'bodyweight', unilateral: false,
+      },
+      {
+        id: 'reverse-crunch',
+        name: { zh: '仰卧反向卷腹', en: 'Reverse Crunch' },
+        instructions: { zh: '仰卧屈膝，双手放身体两侧稳定，呼气收腹将骨盆略微卷离地面，再控制缓慢回落。', en: 'Lie on your back with bent knees. Exhale and curl your pelvis slightly off the floor using your lower abs, then lower slowly.' },
+        cautions: { zh: '控制回落速度，避免用双腿惯性甩动。', en: 'Control the lowering phase instead of swinging your legs.' },
+        primary: ['core'], secondary: [], equipment: [], difficulty: 1, kind: 'isolation',
+        regions: ['back', 'hip'], mode: 'bodyweight', unilateral: false,
+      },
     ]),
     ...movements('calf', 'calves', [
       {
@@ -246,6 +374,14 @@ export const catalog: ExerciseCatalog = {
         cautions: { zh: '在平坦地面进行。需要借助支撑时，选择牢固、不会移动的物体。', en: 'Use level ground. If you need balance support, use something fixed and stable.' },
         primary: ['calves'], secondary: [], equipment: [], difficulty: 1, kind: 'isolation',
         regions: ['ankle', 'knee'], mode: 'bodyweight', unilateral: false,
+      },
+      {
+        id: 'single-leg-calf-raise',
+        name: { zh: '单腿站姿提踵', en: 'Single-leg Calf Raise' },
+        instructions: { zh: '手轻扶稳固支撑物，单脚站立缓慢抬高脚跟至最高点停顿 1 秒，再控制落下，两侧交替。', en: 'Lightly hold a fixed support, stand on one foot, raise onto the ball of your foot, pause, and lower slowly.' },
+        cautions: { zh: '全脚掌前段受力均匀，不要借膝盖屈伸弹起。', en: 'Avoid bouncing at the bottom or bending your knee.' },
+        primary: ['calves'], secondary: [], equipment: [], difficulty: 2, kind: 'isolation',
+        regions: ['ankle', 'knee'], mode: 'bodyweight', unilateral: true,
       },
       {
         id: 'seated-dumbbell-calf-raise',
@@ -266,6 +402,30 @@ export const catalog: ExerciseCatalog = {
         regions: ['elbow', 'wrist'], mode: 'perHand', unilateral: false,
       },
       {
+        id: 'dumbbell-hammer-curl',
+        name: { zh: '哑铃锤式弯举', en: 'Dumbbell Hammer Curl' },
+        instructions: { zh: '掌心相对对握哑铃，大臂夹紧体侧，屈肘向上弯举至肩前侧再缓慢放下。', en: 'Hold dumbbells with palms facing inward. Keep upper arms pinned at your sides as you curl up and lower slowly.' },
+        cautions: { zh: '对握对前臂和手腕更友好，避免肘部前移太多。', en: 'Neutral grip is gentle on wrists; keep elbows from drifting too far forward.' },
+        primary: ['biceps'], secondary: [], equipment: ['dumbbell'], difficulty: 1, kind: 'isolation',
+        regions: ['elbow', 'wrist'], mode: 'perHand', unilateral: false,
+      },
+      {
+        id: 'barbell-curl',
+        name: { zh: '杠铃弯举', en: 'Barbell Curl' },
+        instructions: { zh: '与肩同宽反握杠铃，收紧核心和大臂，屈肘举起至胸前上方再控制下放。', en: 'Hold a barbell with a shoulder-width underhand grip. Keep elbows tucked as you curl and lower under control.' },
+        cautions: { zh: '不要后仰借力甩杠，感到手腕不适可改用哑铃。', en: 'Avoid leaning back to swing the bar; switch to dumbbells if wrists feel strained.' },
+        primary: ['biceps'], secondary: [], equipment: ['barbell'], difficulty: 1, kind: 'isolation',
+        regions: ['elbow', 'wrist'], mode: 'total', unilateral: false,
+      },
+      {
+        id: 'cable-biceps-curl',
+        name: { zh: '低位绳索弯举', en: 'Cable Biceps Curl' },
+        instructions: { zh: '站在低位滑轮前反握直杆把手，保持大臂不动屈肘上拉，顶峰收缩后慢放。', en: 'Stand facing a low cable pulley with an underhand grip. Keep elbows fixed at your sides and curl smoothly.' },
+        cautions: { zh: '全程保持绳索张力，不要在底端彻底放松甩肘。', en: 'Maintain tension through the full range without jerking at the bottom.' },
+        primary: ['biceps'], secondary: [], equipment: ['cable'], difficulty: 1, kind: 'isolation',
+        regions: ['elbow', 'wrist'], mode: 'stack', unilateral: false,
+      },
+      {
         id: 'standing-band-curl',
         name: { zh: '站姿弹力带弯举', en: 'Standing Band Curl' },
         instructions: { zh: '用双脚踩稳适合踩踏的弹力带中段，双手握住两端，屈肘抬起后控制落下。', en: 'Stand firmly on the middle of a band designed for this setup. Curl both ends up, then lower them with control.' },
@@ -275,6 +435,14 @@ export const catalog: ExerciseCatalog = {
       },
     ]),
     ...movements('arms', 'triceps', [
+      {
+        id: 'dumbbell-overhead-triceps',
+        name: { zh: '哑铃颈后臂屈伸', en: 'Dumbbell Overhead Triceps Extension' },
+        instructions: { zh: '坐姿或站姿，双手托住一只哑铃置于头顶上方，屈肘向脑后缓慢下放再向上伸肘推起。', en: 'Hold one dumbbell overhead with both hands. Bend your elbows to lower the weight behind your head, then extend upward.' },
+        cautions: { zh: '保持大臂尽量贴近耳侧并收紧肋骨，肩痛时减小下放幅度。', en: 'Keep elbows pointing forward/up and stop if your shoulders feel pinched.' },
+        primary: ['triceps'], secondary: ['shoulders'], equipment: ['dumbbell'], difficulty: 1, kind: 'isolation',
+        regions: ['elbow', 'shoulder', 'wrist'], mode: 'total', unilateral: false,
+      },
       {
         id: 'cable-triceps-pushdown',
         name: { zh: '绳索肱三头肌下压', en: 'Cable Triceps Pushdown' },
@@ -300,6 +468,22 @@ export const catalog: ExerciseCatalog = {
         cautions: { zh: '站稳并保持肩部放松，避免借身体摆动提高重量。', en: 'Use a steady stance and relaxed shoulders. Select a load you can raise without swinging your body.' },
         primary: ['shoulders'], secondary: [], equipment: ['dumbbell'], difficulty: 1, kind: 'isolation',
         regions: ['shoulder', 'elbow', 'wrist'], mode: 'perHand', unilateral: false,
+      },
+      {
+        id: 'dumbbell-rear-delt-fly',
+        name: { zh: '俯身哑铃后束飞鸟', en: 'Dumbbell Rear Delt Fly' },
+        instructions: { zh: '俯身送髋保持背部平直，双手持轻哑铃向下垂，微屈肘向两侧展开至肩平再控制回落。', en: 'Hinge forward with a flat back. With soft elbows, sweep light dumbbells out to shoulder height and lower slowly.' },
+        cautions: { zh: '选择较轻重量，重点感受肩后侧发力而非用力甩起斜方肌。', en: 'Use light weights and avoid shrugging through your upper traps.' },
+        primary: ['shoulders'], secondary: ['back'], equipment: ['dumbbell'], difficulty: 1, kind: 'isolation',
+        regions: ['shoulder', 'back', 'elbow'], mode: 'perHand', unilateral: false,
+      },
+      {
+        id: 'cable-face-pull',
+        name: { zh: '绳索面拉', en: 'Cable Face Pull' },
+        instructions: { zh: '将绳索滑轮调至额头高度，双手拉绳向眉心方向拉近，同时做肩外旋呈“展示二头肌”姿势。', en: 'Set the cable at face height with a rope attachment. Pull toward your forehead while rotating forearms back.' },
+        cautions: { zh: '保持动作轻柔控制，对改善圆肩与肩袖稳定非常有益。', en: 'Use controlled tempo and light-to-moderate load for shoulder health.' },
+        primary: ['shoulders'], secondary: ['back'], equipment: ['cable'], difficulty: 1, kind: 'isolation',
+        regions: ['shoulder', 'elbow'], mode: 'stack', unilateral: false,
       },
       {
         id: 'cable-lateral-raise',

@@ -1,6 +1,6 @@
 import type { PatternId, Weekday } from './types';
 
-/** Versioned first-release defaults. Numeric values are documented product heuristics. */
+/** Versioned defaults for planning heuristics and time budgets. */
 export type TrainingRules = {
   version: string;
   weekdays: Weekday[];
@@ -10,6 +10,8 @@ export type TrainingRules = {
   minimumSameTypeDayGap: number;
   maximumFullBodyDays: number;
   upperLowerDays: number;
+  pplMinDays: number;
+  pplMaxDays: number;
   tiers: Record<'conservative' | 'standard', {
     difficultyLimit: 1 | 2 | 3;
     targetSets: number;
@@ -48,7 +50,7 @@ export type TrainingRules = {
 };
 
 export const defaultRules: TrainingRules = {
-  version: '1.0.0',
+  version: '2.0.0',
   weekdays: [1, 2, 3, 4, 5, 6, 7],
   minimumMinutes: 15,
   maximumMinutes: 90,
@@ -56,6 +58,8 @@ export const defaultRules: TrainingRules = {
   minimumSameTypeDayGap: 2,
   maximumFullBodyDays: 3,
   upperLowerDays: 4,
+  pplMinDays: 3,
+  pplMaxDays: 5,
   tiers: {
     conservative: { difficultyLimit: 1, targetSets: 4, weeklySetLimit: 6, exerciseSetLimit: 2, exerciseCountLimit: 5, rir: [3, 4] },
     standard: { difficultyLimit: 2, targetSets: 6, weeklySetLimit: 8, exerciseSetLimit: 3, exerciseCountLimit: 6, rir: [2, 3] },
