@@ -176,17 +176,65 @@ function chooseDays(available: Weekday[], count: number, split: PlanDraft['split
   return selected;
 }
 
+function scoreExercise(exercise: Exercise, profile: TrainingProfile, tier: Tier, familiar: Set<string>) {
+  let score = 0;
+  if (familiar.has(exercise.id)) score += 200;
+
+  const isExperienced = profile.experience === 'intermediate' || profile.experience === 'advanced' || tier === 'standard';
+  const hasBarbell = exercise.equipment.includes('barbell');
+  const hasFreeWeight = exercise.equipment.includes('dumbbell') || exercise.equipment.includes('cable');
+  const hasMachine = exercise.equipment.some((eq) => isOneOf(eq, ['legPress', 'legCurl', 'chestPress', 'latPulldown', 'seatedRow']));
+
+  if (isExperienced) {
+    if (exercise.kind === 'compound') {
+      if (hasBarbell) score += 100;
+      else if (hasFreeWeight) score += 78;
+      else if (hasMachine) score += 62;
+      else if (exercise.equipment.includes('band')) score += 35;
+      else score += 20;
+    } else {
+      if (hasFreeWeight || hasMachine) score += 45;
+      else score += 20;
+    }
+    if (exercise.difficulty === 2) score += 15;
+    if (exercise.difficulty === 3 && profile.experience === 'advanced') score += 18;
+  } else {
+    // True beginner: prioritize supported machines & stable dumbbells over heavy spinal-loaded barbells
+    if (exercise.kind === 'compound') {
+      if (hasMachine) score += 90;
+      else if (hasFreeWeight) score += 78;
+      else if (exercise.equipment.length === 0) score += 55;
+      else if (exercise.equipment.includes('band')) score += 48;
+      else if (hasBarbell) score += 30;
+    } else {
+      score += hasMachine || hasFreeWeight ? 40 : 25;
+    }
+    if (exercise.difficulty === 1) score += 12;
+  }
+
+  return score;
+}
+
 function availableExercises(profile: TrainingProfile, all: Exercise[], tier: Tier, evaluationDay: number, rules: TrainingRules) {
-  const difficultyLimit = profile.experience === 'advanced' ? 3 : rules.tiers[tier].difficultyLimit;
+  const difficultyLimit = profile.experience === 'advanced' ? 3 :
+    profile.experience === 'intermediate' ? 2 : rules.tiers[tier].difficultyLimit;
   const haveEquipment = new Set(profile.equipment);
   const familiar = new Set(profile.benchmarks.filter((benchmark) => evaluationDay - epochDay(benchmark.date) <= rules.startingLoad.days)
     .map((benchmark) => benchmark.exerciseId));
+  const useSmartScoring = profile.experience !== undefined || tier === 'standard';
+
   return all.filter((exercise) => exercise.difficulty <= difficultyLimit &&
     !profile.excludedExercises.includes(exercise.id) && !profile.excludedPatterns.includes(exercise.pattern) &&
     !exercise.regions.some((region) => profile.excludedRegions.includes(region)) &&
     exercise.equipment.every((item) => haveEquipment.has(item)))
-    .sort((left, right) => Number(familiar.has(right.id)) - Number(familiar.has(left.id)) ||
-      left.difficulty - right.difficulty || compareStrings(left.id, right.id));
+    .sort((left, right) => {
+      if (useSmartScoring) {
+        return scoreExercise(right, profile, tier, familiar) - scoreExercise(left, profile, tier, familiar) ||
+          compareStrings(left.id, right.id);
+      }
+      return Number(familiar.has(right.id)) - Number(familiar.has(left.id)) ||
+        left.difficulty - right.difficulty || compareStrings(left.id, right.id);
+    });
 }
 
 function startingWeight(exercise: Exercise, reps: number, benchmarks: Benchmark[], evaluationDay: number, rules: TrainingRules) {
@@ -259,8 +307,17 @@ function selectCore(kind: TrainingDayKind, index: number, candidates: Exercise[]
 
   const slots = orderedPatterns.map((pattern, slotIdx) => {
     const pool = candidates.filter((exercise) => exercise.pattern === pattern && fitsDayKind(exercise, kind));
-    if (kind === 'push' && slotIdx === 1) {
-      return pool.filter((e) => e.volumeMuscle === 'shoulders').concat(pool.filter((e) => e.volumeMuscle !== 'shoulders'));
+    if (pattern === 'push') {
+      const preferShoulders = (kind === 'push' && slotIdx === 1) || (kind === 'full' && index % 2 === 1);
+      if (preferShoulders) {
+        return pool.filter((e) => e.volumeMuscle === 'shoulders').concat(pool.filter((e) => e.volumeMuscle !== 'shoulders'));
+      }
+      return pool.filter((e) => e.volumeMuscle === 'chest').concat(pool.filter((e) => e.volumeMuscle !== 'chest'));
+    }
+    if (pattern === 'pull' && kind === 'pull' && slotIdx === 1) {
+      const verticalFirst = pool.filter((e) => e.id.includes('pulldown') || e.id.includes('pull-up'));
+      const rest = pool.filter((e) => !e.id.includes('pulldown') && !e.id.includes('pull-up'));
+      return verticalFirst.concat(rest);
     }
     return pool;
   });
@@ -321,6 +378,20 @@ function buildWeek(dateList: Weekday[], split: PlanDraft['split'], candidates: E
 
   for (const day of days) {
     const chosen = day.items.map((item) => item.exercise);
+    const secondaryCompounds = candidates.filter((exercise) =>
+      exercise.kind === 'compound' &&
+      fitsDayKind(exercise, day.kind) &&
+      !chosen.some((item) => item.id === exercise.id) &&
+      !chosen.some((item) => item.volumeMuscle === exercise.volumeMuscle),
+    );
+    for (const exercise of secondaryCompounds) {
+      if (chosen.length >= exerciseCountLimit) break;
+      if ((currentSets.get(exercise.volumeMuscle) ?? 0) >= targetSets(exercise.volumeMuscle, profile, tier, rules)) continue;
+      if (estimateSeconds(makeItems([...chosen, exercise]), rules) > timeLimit) continue;
+      chosen.push(exercise);
+      addSets(exercise.volumeMuscle, 1);
+    }
+
     const accessory = candidates.filter((exercise) =>
       !rules.basePatterns.includes(exercise.pattern) &&
       fitsDayKind(exercise, day.kind) &&

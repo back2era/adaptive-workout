@@ -68,6 +68,26 @@ describe('ppl split and progression engine', () => {
     expect(advice).toMatchObject({ action: 'increaseLoad', suggestedGrams: 13000 });
   });
 
+  test('prioritizes barbell bench press, back squat, RDL, and barbell row for a 4-month gym lifter', () => {
+    const gymProfile: TrainingProfile = {
+      ...baseProfile,
+      experience: 'intermediate',
+      splitPreference: 'ppl',
+      equipment: [
+        'dumbbell', 'band', 'bandAnchor', 'bench', 'barbell', 'rack', 'safeties',
+        'cable', 'legPress', 'legCurl', 'chestPress', 'latPulldown', 'seatedRow',
+      ],
+    };
+    const result = generatePlan({ profile: gymProfile, asOfDate: '2026-11-30' }, catalog);
+    expect(result.status).toBe('ready');
+    if (result.status === 'blocked') return;
+    const allIds = result.plan.days.flatMap((d) => d.exercises.map((e) => e.exerciseId));
+    expect(allIds).toContain('barbell-bench-press');
+    expect(allIds).toContain('barbell-back-squat');
+    expect(allIds).toContain('barbell-romanian-deadlift');
+    expect(allIds).toContain('barbell-row');
+  });
+
   test('breaks down barbell load into per-side plates', () => {
     expect(calculateBarbellPlates(60_000)).toEqual([20]);
     expect(calculateBarbellPlates(55_000)).toEqual([15, 2.5]);
