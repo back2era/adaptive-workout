@@ -13,6 +13,7 @@ import type {
   WorkoutSession,
 } from '../domain/types';
 import { useApp } from './app-provider';
+import { ExerciseDemo } from './exercise-demo';
 import { ActivityRings } from './fitness-rings';
 import { emptySetFields, type SetDraftFields, WorkoutSetForm } from './workout-set-form';
 
@@ -609,9 +610,10 @@ export function WorkoutScreen() {
                 {activeDetails && (
                   <details className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3.5">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold">
-                      {t('动作说明与注意事项', 'Technique and cautions')} <ChevronDown size={17} aria-hidden="true" />
+                      {t('动作图解、说明与注意事项', 'Demo, technique & cautions')} <ChevronDown size={17} aria-hidden="true" />
                     </summary>
-                    <div className="muted mt-2 grid gap-2 text-sm">
+                    <div className="muted mt-3 grid gap-3 text-sm">
+                      <ExerciseDemo exerciseId={activeDetails.id} name={activeDetails.name[state.locale]} t={t} autoPlay />
                       <p>{activeDetails.instructions[state.locale]}</p>
                       <p>{activeDetails.cautions[state.locale]}</p>
                     </div>

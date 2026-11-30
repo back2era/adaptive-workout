@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ArrowRight, CalendarDays, ChevronDown, CircleHelp, Clock3, Dumbbell, Flame, MoonStar, Repeat2, Sparkles, TrendingUp } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { BodyMap } from "@/components/body-map";
+import { ExerciseDemo } from "@/components/exercise-demo";
 import { catalog } from "@/data/catalog";
 import { dayKindLabels, muscleLabels, patternLabels, splitLabels, warmupCues, weekdayLabels } from "@/domain/labels";
 import { calculateBarbellPlates, getProgressionAdvice } from "@/domain/progression";
@@ -336,14 +337,15 @@ export function PlanOverview({
 
                       <details>
                         <summary>
-                          {t("动作要领与一键替换", "Instructions & quick swap")}
+                          {t("动作图解与一键替换", "Demo, cues & quick swap")}
                           <ChevronDown size={15} />
                         </summary>
                         {exercise && (
-                          <>
+                          <div className="grid gap-3 pt-1">
+                            <ExerciseDemo exerciseId={exercise.id} name={exercise.name[locale]} t={t} />
                             <p>{exercise.instructions[locale]}</p>
                             <p className="muted">{exercise.cautions[locale]}</p>
-                          </>
+                          </div>
                         )}
                         {prescription.substitutes.length !== 0 && (
                           <div className="mt-2.5 flex flex-wrap items-center gap-2">

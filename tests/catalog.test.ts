@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { catalog } from '../src/data/catalog';
 
@@ -35,5 +37,12 @@ describe('the exercise catalog', () => {
     const byId = new Map(catalog.exercises.map((exercise) => [exercise.id, exercise]));
     expect(byId.get('anchored-band-row')?.equipment).toEqual(['band', 'bandAnchor']);
     expect(byId.get('barbell-back-squat')?.equipment).toEqual(['barbell', 'rack', 'safeties']);
+  });
+
+  it('includes local two-frame demonstration photos for every catalog exercise', () => {
+    for (const exercise of catalog.exercises) {
+      expect(existsSync(join(process.cwd(), 'public', 'exercises', exercise.id, '0.jpg')), `${exercise.id}/0.jpg`).toBe(true);
+      expect(existsSync(join(process.cwd(), 'public', 'exercises', exercise.id, '1.jpg')), `${exercise.id}/1.jpg`).toBe(true);
+    }
   });
 });

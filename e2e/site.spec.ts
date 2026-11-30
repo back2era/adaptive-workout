@@ -39,6 +39,9 @@ test("exercise catalog filters by bilingual search and equipment", async ({ page
   await page.goto("/library/");
   await page.getByTestId("exercise-search").fill("Dumbbell Curl");
   await expect(page.getByText("哑铃弯举", { exact: true })).toBeVisible();
+  await page.getByText("哑铃弯举", { exact: true }).click();
+  await expect(page.locator('img[src="/exercises/dumbbell-curl/0.jpg"]').first()).toBeVisible();
+  await expect(page.locator('img[src="/exercises/dumbbell-curl/1.jpg"]')).toBeVisible();
   await page.getByTestId("exercise-equipment").selectOption("band");
   await expect(page.getByText("哑铃弯举", { exact: true })).toHaveCount(0);
 });
