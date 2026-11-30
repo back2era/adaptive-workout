@@ -13,6 +13,15 @@
 5. 不要擅自执行 `git reset --hard`、强制推送或删除分支。
 6. 将 `.env`、API Key、密钥文件、个人简历、面试录音和其他敏感数据排除在版本控制之外。
 7. 每次任务结束时，明确汇报修改了哪些文件、运行了哪些测试及结果、以及最新 Commit ID。
+8. 部署目标、验证命令、数据兼容性或长期产品约定发生变化时，在同一提交里更新本文件。交接时记录提交 ID、部署验证结果和待处理事项，方便下一个 Agent 接续。
+
+### GitHub 与 Cloudflare 发布
+
+- Git 远程仓库为 `origin`，发布分支为 `main`。[GitHub 仓库](https://github.com/back2era/adaptive-workout)
+- 生产站点由 Cloudflare Workers 提供，Worker 名为 `adaptive-workout`。[生产站点](https://adaptive-workout.startnerding.workers.dev/)
+- 部署配置在仓库根目录的 `wrangler.jsonc`。在根目录用 Node.js 22 或更新版本运行 `npm run build`，将生成的 `out/` 作为 Workers Static Assets 发布。构建产物由部署流程生成。
+- Worker 已通过 Cloudflare Workers Builds 连接 GitHub，推送 `main` 会触发生产构建。获得本次推送和发布授权后，先完成相关测试与静态构建，再推送到 `origin/main`。在 GitHub 提交的 `Workers Builds: adaptive-workout` 检查或 Cloudflare 控制台的构建记录中查看结果。[Cloudflare Workers 构建与发布](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
+- 自动构建不可用时，可在已认证的正确 Cloudflare 账户下，从仓库根目录运行 `npx wrangler deploy --config wrangler.jsonc` 手动发布。分别确认 GitHub 提交、部署结果和生产页面的实际效果，再报告发布结果。
 
 ---
 
@@ -38,7 +47,7 @@
 src/
 ├── app/                     # 8 个静态路由页面（全部 Client-rendered）
 │   ├── page.tsx             # 落地页（封面视觉 + 核心入口）
-│   ├── onboarding/page.tsx  # 3 步快速定制向导（目标/经验/分化、器械、身体部位/基准重量）
+│   ├── onboarding/page.tsx  # 3 步快速定制向导（目标与安全确认、场地与分化、优先肌群）
 │   ├── dashboard/page.tsx   # 训练概览（Fitness 三环、今日循环训练、人体肌群热力图）
 │   ├── plan/page.tsx        # 分化循环课表（支持随时切换 2/3/4/5 分化与单次时长）
 │   ├── workout/page.tsx     # 实时跟练记录（热身/正式组、RIR/疲劳度、组间倒计时、疼痛熔断、一键替换）
@@ -89,6 +98,7 @@ scripts/serve.mjs            # `out/` 静态服务器（Playwright webServer 依
 3. **安全拦截与多标签一致性（`app-provider.tsx` + `repository.ts`）**：
    - 任何写入均需经过 `revision` 递增校验，并发标签页冲突抛出 `ConflictError` 并通过 `BroadcastChannel` 通知刷新；不能用覆盖写绕过冲突检测。
    - 年龄未满 18 / 超过 64、安全筛查未通过、或跟练中触发疼痛中止（`painPaused` + `localStorage` `adaptive-workout-pending-safety` 锁）必须持续拦截旧计划启动，直到用户重新完成筛查。
+   - 问卷已隐藏关节保护选择以简化流程。已保存的 `excludedRegions` 继续参与筛选，复用旧资料时保留该字段。
 
 4. **多 Agent 协同注意事项**：
    - 严禁在 `src/domain/` 中读取 `window` / `localStorage` / `indexedDB`。
