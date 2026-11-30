@@ -35,7 +35,7 @@ Adaptive Workout 面向适合一般抗阻训练的 18–64 岁成年人。你可
 | 界面 | Next.js App Router 静态导出、React、Tailwind CSS、Recharts。应用在浏览器中运行。 |
 | 训练引擎 | `src/domain/` 以纯 TypeScript 实现训练分化、动作筛选、用时估算和负荷建议。相同标准化输入、评估日期、规则和动作目录可复现同一份推荐。 |
 | 动作目录与存储 | `src/data/` 维护双语动作数据和 IndexedDB。修订号用于拒绝跨标签页的过期写入。 |
-| 验证 | Vitest 测试规则和持久化，Playwright 测试 Chromium 与 WebKit 的用户流程。 |
+| 验证 | Vitest 测试规则和持久化，Playwright 测试 Chromium 与 WebKit 的用户流程。GitHub Actions 在推送到 `main` 或发起目标为 `main` 的 PR 时运行类型检查、单测、构建和 Chromium 测试。 |
 
 当前负荷建议使用同一动作最近一次已完成训练的正式组，显示为训练建议。完整的多次训练趋势分析、瓶颈检测、离线安装和账户同步属于后续方向。现有设计与实现存在版本演进，见[原始设计及科学依据](docs/adaptive-workout-design.md)、[阶段验收](docs/phase-1-implementation.md)及[当前项目审视](docs/repository-review.md)。
 
@@ -62,9 +62,9 @@ npm run test:e2e
 
 ### 反馈与素材
 
-可以在 GitHub Issues 提交可复现步骤、浏览器、语言及器械组合。请使用示例数据，省略私人训练日志、疼痛记录或备份文件。[GitHub Issues](https://github.com/back2era/adaptive-workout/issues)
+可以在 GitHub Issues 提交可复现步骤、浏览器、语言及器械组合。请使用示例数据，省略私人训练日志、疼痛记录或备份文件。[GitHub Issues](https://github.com/back2era/adaptive-workout/issues) · [贡献指南](CONTRIBUTING.md)
 
-`public/exercises/` 的示范图来自 Free Exercise DB，上游采用 Unlicense。Adaptive Workout 的源代码许可证尚待项目所有者选定。[上游素材库](https://github.com/yuhonas/free-exercise-db) · [上游许可证](https://github.com/yuhonas/free-exercise-db/blob/main/LICENSE.md)
+项目自有代码与文档采用 MIT 许可证，版权署名为 `back2era`。第三方素材按各自的许可使用。[MIT 许可证](LICENSE) · [第三方素材说明](THIRD_PARTY_NOTICES.md)
 
 ## English
 
@@ -93,7 +93,7 @@ Your profile, plans, and workout logs live in IndexedDB for the current browser 
 | Interface | Next.js App Router static export, React, Tailwind CSS, and Recharts. The application runs in the browser. |
 | Training engine | Pure TypeScript in `src/domain/` handles splits, exercise selection, time estimates, and progression advice. The same normalized input, evaluation date, rules, and catalog produce reproducible recommendations. |
 | Catalog and storage | `src/data/` holds the bilingual exercise catalog and the IndexedDB repository. Revision checks reject stale writes across tabs. |
-| Verification | Vitest covers rules and persistence. Playwright covers user flows in Chromium and WebKit. |
+| Verification | Vitest covers rules and persistence. Playwright covers user flows in Chromium and WebKit. GitHub Actions runs type checks, unit tests, the static build, and Chromium tests on pushes and pull requests targeting `main`. |
 
 Current progression advice uses working sets from the latest completed session for an exercise. Multi-session trend analysis, plateau detection, installable offline use, and account sync are roadmap items. For the project’s evolution, see the [original design and research notes](docs/adaptive-workout-design.md) and [milestone acceptance criteria](docs/phase-1-implementation.md) in Chinese, and the [bilingual repository review](docs/repository-review.md).
 
@@ -120,9 +120,9 @@ Run `npm run preview` to serve `out/` at [127.0.0.1:4173](http://127.0.0.1:4173)
 
 ### Feedback and media credits
 
-When opening an issue, include reproducible steps, your browser, language, and equipment setup. Use sample data in place of personal workout logs, pain records, or backups. [GitHub Issues](https://github.com/back2era/adaptive-workout/issues)
+When opening an issue, include reproducible steps, your browser, language, and equipment setup. Use sample data in place of personal workout logs, pain records, or backups. [GitHub Issues](https://github.com/back2era/adaptive-workout/issues) · [Contribution guide](CONTRIBUTING.md)
 
-The demo photos in `public/exercises/` come from Free Exercise DB, which publishes its upstream project under the Unlicense. Adaptive Workout’s source-code license is pending an owner decision. [Upstream project](https://github.com/yuhonas/free-exercise-db) · [Upstream license](https://github.com/yuhonas/free-exercise-db/blob/main/LICENSE.md)
+The project’s own code and documentation are licensed under MIT, with copyright attributed to `back2era`. Third-party material keeps its respective terms. [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Screenshots
 

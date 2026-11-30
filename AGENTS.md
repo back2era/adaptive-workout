@@ -21,6 +21,7 @@
 - 生产站点由 Cloudflare Workers 提供，Worker 名为 `adaptive-workout`。[生产站点](https://adaptive-workout.startnerding.workers.dev/)
 - 部署配置在仓库根目录的 `wrangler.jsonc`。在根目录用 Node.js 22 或更新版本运行 `npm run build`，将生成的 `out/` 作为 Workers Static Assets 发布。构建产物由部署流程生成。
 - Worker 已通过 Cloudflare Workers Builds 连接 GitHub，推送 `main` 会触发生产构建。获得本次推送和发布授权后，先完成相关测试与静态构建，再推送到 `origin/main`。在 GitHub 提交的 `Workers Builds: adaptive-workout` 检查或 Cloudflare 控制台的构建记录中查看结果。[Cloudflare Workers 构建与发布](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/)
+- `.github/workflows/ci.yml` 在推送到 `main` 或 PR 目标为 `main` 时运行类型检查、单测、静态构建与 Chromium 测试。GitHub Actions 和 Cloudflare 部署各自独立，发布交接需分别记录结果。
 - 自动构建不可用时，可在已认证的正确 Cloudflare 账户下，从仓库根目录运行 `npx wrangler deploy --config wrangler.jsonc` 手动发布。分别确认 GitHub 提交、部署结果和生产页面的实际效果，再报告发布结果。
 
 ---
@@ -103,4 +104,5 @@ scripts/serve.mjs            # `out/` 静态服务器（Playwright webServer 依
 4. **多 Agent 协同注意事项**：
    - 严禁在 `src/domain/` 中读取 `window` / `localStorage` / `indexedDB`。
    - 新增文案必须同时提供 `zh` 与 `en`。
-   - 不要提交 `work/`、`out/`、`.next/`、截图或临时脚本；工作区干净且测试全部通过后再 commit。
+   - 排除 `work/`、`out/`、`.next/`、调试截图和临时脚本。README 的正式插图放在 `docs/screenshots/`，使用示例资料。测试通过后提交相关文件。
+   - 项目自有代码与文档的 MIT 许可署名为 `back2era`。新增第三方素材时，在 `THIRD_PARTY_NOTICES.md` 记录来源和许可。
