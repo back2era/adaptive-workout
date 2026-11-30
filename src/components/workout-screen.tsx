@@ -1,0 +1,456 @@
+'use client';
+
+import { Activity, AlertTriangle, ArrowRight, Check, ChevronDown, Clock3, Dumbbell, Repeat2 } from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { catalog } from '../data/catalog';
+import type {
+  SessionExercise,
+  SetLog,
+  WorkoutSession,
+} from '../domain/types';
+import { useApp } from './app-provider';
+import { emptySetFields, type SetDraftFields, WorkoutSetForm } from './workout-set-form';
+
+const exercisesById = new Map(catalog.exercises.map((exercise) => [exercise.id, exercise]));
+const weekdayNames = {
+  zh: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+  en: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+};
+
+type PainReport = {
+  safetyEventId: string;
+  sessionId: string;
+  endedAt: string;
+  set: SetLog | null;
+};
+
+function getActualLoad(mode: SessionExercise['mode'], fields: SetDraftFields): SetLog['load'] {
+  if (mode === 'bodyweight') return { mode };
+  if (mode === 'band') return { mode, label: fields.band.trim() || null };
+  const grams = Math.round(Number(fields.kilograms) * 1000);
+  if (fields.kilograms.trim() === '' || !Number.isFinite(grams) || grams < 0 || grams > 1_000_000) {
+    return null;
+  }
+  return { mode, grams };
+}
+
+function optionalNumber(value: string, min: number, max: number): number | null {
+  if (!value.trim()) return null;
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : null;
+}
+
+export function WorkoutScreen() {
+  const { state, ready, error, pending, pendingSafetyId, readSafetyHold, holdSafety, clearSafetyHold, mutate, refresh, t } = useApp();
+  const [requestedDay, setRequestedDay] = useState<number | null>(null);
+  const [localDay, setLocalDay] = useState(1);
+  const [entry, setEntry] = useState<{ key: string; fields: SetDraftFields }>({ key: '', fields: emptySetFields });
+  const [validationError, setValidationError] = useState(false);
+  const [completedId, setCompletedId] = useState<string | null>(null);
+  const [painConfirm, setPainConfirm] = useState(false);
+  const [painReport, setPainReport] = useState<PainReport | null>(null);
+  const paused = state.painPaused || pendingSafetyId !== null;
+
+  useEffect(() => {
+    const day = Number(new URLSearchParams(window.location.search).get('day'));
+    if (day >= 1 && day <= 7 && Number.isInteger(day)) setRequestedDay(day);
+    setLocalDay(new Date().getDay() || 7);
+  }, []);
+
+  const plan = state.plans.find((item) => item.id === state.activePlanId);
+  const availableDays = (plan?.days ?? []).filter((day) =>
+    day.exercises.length > 0 && day.exercises.every((exercise) => exercisesById.has(exercise.exerciseId)),
+  );
+  const nextDay = [...availableDays].sort(
+    (a, b) => ((a.weekday - localDay + 7) % 7) - ((b.weekday - localDay + 7) % 7),
+  )[0];
+  const selectedDay = availableDays.find((day) => day.weekday === requestedDay) ?? nextDay;
+  const session = state.sessions.find((item) => item.status === 'inProgress');
+  const savedSets = (exerciseId: string) => session?.sets.filter((set) => set.exerciseId === exerciseId).length ?? 0;
+  const activeExercise = session?.exercises.find((exercise) => savedSets(exercise.exerciseId) < exercise.sets);
+  const setIndex = activeExercise ? savedSets(activeExercise.exerciseId) + 1 : 0;
+  const entryKey = session && activeExercise ? [session.id, activeExercise.exerciseId, setIndex].join(':') : '';
+  const fields = entry.key === entryKey ? entry.fields : emptySetFields;
+  const previousLoad = activeExercise
+    ? session?.sets.slice().reverse().find((set) => set.exerciseId === activeExercise.exerciseId && set.load)?.load
+    : null;
+  const previousGrams = previousLoad && 'grams' in previousLoad ? previousLoad.grams : null;
+  const hintGrams = previousGrams ?? activeExercise?.initialLoadGrams ?? null;
+  const names = weekdayNames[state.locale];
+
+  async function startWorkout() {
+    if (!plan || !selectedDay || pending || paused || readSafetyHold() || session) return;
+    const training: WorkoutSession = {
+      id: globalThis.crypto.randomUUID(),
+      planId: plan.id,
+      planRevision: plan.revision,
+      weekday: selectedDay.weekday,
+      startedAt: new Date().toISOString(),
+      endedAt: null,
+      status: 'inProgress',
+      pain: false,
+      exercises: selectedDay.exercises.map((prescription) => {
+        const exercise = exercisesById.get(prescription.exerciseId);
+        return {
+          ...structuredClone(prescription),
+          planExerciseId: prescription.exerciseId,
+          name: exercise?.name ?? { zh: prescription.exerciseId, en: prescription.exerciseId },
+          mode: exercise?.mode ?? 'bodyweight',
+          unilateral: exercise?.unilateral ?? false,
+        };
+      }),
+      sets: [],
+    };
+    await mutate((current) => {
+      if (current.painPaused || readSafetyHold() || current.activePlanId !== plan.id || current.sessions.some((item) => item.status === 'inProgress')) {
+        return current;
+      }
+      return { ...current, sessions: [...current.sessions, training] };
+    });
+  }
+
+  async function recordSet(status: 'completed' | 'skipped') {
+    if (!session || !activeExercise || pending || paused || readSafetyHold() || painConfirm) return;
+    const actualLoad = getActualLoad(activeExercise.mode, fields);
+    const reps = optionalNumber(fields.reps, 1, 100);
+    if (status === 'completed' && (reps === null || actualLoad === null)) {
+      setValidationError(true);
+      return;
+    }
+    const log: SetLog = {
+      exerciseId: activeExercise.exerciseId,
+      setIndex,
+      load: status === 'skipped' ? null : actualLoad,
+      reps: status === 'skipped' ? null : reps,
+      rir: status === 'skipped' ? null : optionalNumber(fields.rir, 0, 5),
+      fatigue: optionalNumber(fields.fatigue, 1, 5),
+      notes: fields.notes.trim(),
+      status,
+    };
+    const saved = await mutate((current) => current.painPaused || readSafetyHold() ? current : ({
+      ...current,
+      sessions: current.sessions.map((item) =>
+        item.id === session.id && item.status === 'inProgress' &&
+        !item.sets.some((set) => set.exerciseId === log.exerciseId && set.setIndex === log.setIndex)
+          ? { ...item, sets: [...item.sets, log] }
+          : item,
+      ),
+    }));
+    if (saved) setValidationError(false);
+  }
+
+  async function selectSubstitute(exerciseId: string) {
+    if (!session || !activeExercise || setIndex !== 1 || pending || paused || readSafetyHold() || painConfirm) return;
+    const prescription = activeExercise.substitutes.find((item) => item.exerciseId === exerciseId);
+    const substitute = exercisesById.get(exerciseId);
+    if (!prescription || !substitute || session.exercises.some((item) => item.exerciseId === exerciseId)) return;
+
+    const { substitutes, name, mode, unilateral, planExerciseId, ...original } = activeExercise;
+    const replacement: SessionExercise = {
+      ...prescription,
+      name: substitute.name,
+      mode: substitute.mode,
+      unilateral: substitute.unilateral,
+      planExerciseId,
+      substitutes: [
+        ...substitutes.filter((item) => item.exerciseId !== exerciseId),
+        original,
+      ],
+    };
+    const saved = await mutate((current) => current.painPaused || readSafetyHold() ? current : ({
+      ...current,
+      sessions: current.sessions.map((item) => item.id === session.id && item.status === 'inProgress'
+        ? { ...item, exercises: item.exercises.map((exercise) => exercise.planExerciseId === planExerciseId ? replacement : exercise) }
+        : item),
+    }));
+    if (saved) setValidationError(false);
+  }
+
+  async function finishWorkout(pain: boolean) {
+    if (pending || (!pain && (!session || paused || readSafetyHold() || painConfirm))) return;
+    const endedAt = new Date().toISOString();
+    const stoppedSet: SetLog | null = pain && activeExercise
+      ? {
+          exerciseId: activeExercise.exerciseId,
+          setIndex,
+          load: getActualLoad(activeExercise.mode, fields),
+          reps: optionalNumber(fields.reps, 0, 100),
+          rir: optionalNumber(fields.rir, 0, 5),
+          fatigue: optionalNumber(fields.fatigue, 1, 5),
+          notes: fields.notes.trim(),
+          status: 'stopped',
+        }
+      : null;
+    const report = pain
+      ? painReport ?? (session ? { safetyEventId: holdSafety(), sessionId: session.id, endedAt, set: stoppedSet } : null)
+      : null;
+    if (pain && !report) return;
+    if (report) setPainReport(report);
+    const sessionId = report?.sessionId ?? session?.id;
+
+    const saved = await mutate((current) => ({
+      ...current,
+      painPaused: current.painPaused || pain,
+      safetyEventId: report?.safetyEventId ?? current.safetyEventId,
+      sessions: current.sessions.map((item) => {
+        if (item.id !== sessionId || (!report && item.status !== 'inProgress')) return item;
+        const stoppedLog = report?.set;
+        const sets = stoppedLog && item.exercises.some((exercise) => exercise.exerciseId === stoppedLog.exerciseId) &&
+          !item.sets.some((set) => set.exerciseId === stoppedLog.exerciseId && set.setIndex === stoppedLog.setIndex)
+          ? [...item.sets, stoppedLog]
+          : item.sets;
+        return {
+          ...item,
+          endedAt: item.endedAt ?? report?.endedAt ?? endedAt,
+          status: pain || !sets.some((set) => set.status === 'completed') ? 'stopped' : 'completed',
+          pain,
+          sets,
+        };
+      }),
+    }));
+    if (saved) {
+      if (report) clearSafetyHold(report.safetyEventId);
+      setPainConfirm(false);
+      setPainReport(null);
+      if (!pain && sessionId && session?.sets.some((set) => set.status === 'completed')) setCompletedId(sessionId);
+    }
+  }
+
+  const completed = completedId ? state.sessions.find((item) => item.id === completedId && item.status === 'completed') : null;
+  const activeDetails = activeExercise ? exercisesById.get(activeExercise.exerciseId) : null;
+  const substituteOptions = activeExercise?.substitutes.filter((item) =>
+    exercisesById.has(item.exerciseId) && !session?.exercises.some((existing) => existing.exerciseId === item.exerciseId),
+  ) ?? [];
+  const confirmedCount = session?.sets.filter((set) => set.status === 'completed').length ?? 0;
+  const totalSets = session?.exercises.reduce((total, exercise) => total + exercise.sets, 0) ?? 0;
+  const title = t('训练记录', 'Workout session');
+
+  return (
+    <section className="screen">
+      <header className="screen-header">
+        <div>
+          <span className="eyebrow">{t('训练日志', 'Training log')}</span>
+          <h1>{title}</h1>
+          <p className="muted">{t('记录每一组表现，方便回顾训练。', 'Log each set as you go and review it later.')}</p>
+        </div>
+      </header>
+
+      {!ready && !error && <p role="status" className="muted">{t('正在读取本机训练……', 'Loading local workout…')}</p>}
+      {error && (
+        <div className="alert mb-4 flex flex-wrap items-center gap-3" role="alert">
+          <p className="grow">
+            {error === 'conflict'
+              ? t('另一个标签页更新了训练。请同步最新记录后重试。', 'Another tab updated your workout. Reload its latest state to continue.')
+              : t('本机存储暂不可用。当前输入仍在此页，可重试。', 'Local storage is unavailable. Your entries are still here. You can retry.')}
+          </p>
+          <button type="button" className="button secondary" disabled={pending} onClick={() => void refresh()}>
+            {t('重新读取', 'Reload local data')}
+          </button>
+        </div>
+      )}
+
+      {ready && paused && !painReport && (
+        <section className="panel grid max-w-2xl gap-4 p-5 sm:p-7" data-testid="workout-pain-paused">
+          <AlertTriangle size={25} aria-hidden="true" />
+          <h2 className="text-xl font-semibold">{t('训练已暂停', 'Training paused')}</h2>
+          <p className="muted">{t('已记录的组保留在训练历史中。先停止引发疼痛的训练，并在准备好后重新完成筛查。', 'Saved sets remain in your history. Stop training that causes pain and repeat the screening when you are ready.')}</p>
+          <div className="flex flex-wrap gap-3">
+            <Link className="button primary" href="/onboarding/">{t('重新筛查', 'Repeat screening')}</Link>
+            <Link className="button secondary" href="/analytics/">{t('查看训练历史', 'Review history')}</Link>
+          </div>
+        </section>
+      )}
+
+      {ready && painReport && !session && (
+        <section className="panel grid max-w-2xl gap-4 p-5 sm:p-7" role="alert">
+          <h2 className="text-xl font-semibold">{t('请停止训练', 'Stop exercising')}</h2>
+          <p className="muted">{t('停止记录尚未保存。请重试，以暂停后续训练推荐。', 'The stop has not been saved. Retry to pause future recommendations.')}</p>
+          <div>
+            <button className="button primary" type="button" disabled={pending} onClick={() => void finishWorkout(true)}>
+              {t('重试保存停止记录', 'Retry saving stop')}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {ready && !paused && !painReport && completed && (
+        <section className="panel grid max-w-2xl gap-4 p-5 sm:p-7" data-testid="workout-completed">
+          <Check size={26} aria-hidden="true" className="text-[var(--accent)]" />
+          <h2 className="text-xl font-semibold">{t('训练已保存', 'Workout saved')}</h2>
+          <p className="muted">
+            {t('已完成组数', 'Sets completed')} · {completed.sets.filter((set) => set.status === 'completed').length}
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link className="button primary" href="/analytics/">{t('查看训练历史', 'Review history')}</Link>
+            <button className="button secondary" type="button" onClick={() => setCompletedId(null)}>
+              {t('返回训练', 'Back to workouts')}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {ready && !paused && !painReport && !completed && !session && (
+        <section className="panel grid max-w-2xl gap-4 p-5 sm:p-7">
+          <Dumbbell size={25} aria-hidden="true" className="text-[var(--accent)]" />
+          {selectedDay ? (
+            <>
+              <h2 className="text-xl font-semibold">{t('开始一次训练', 'Start a workout')}</h2>
+              <label className="field max-w-sm">
+                <span>{t('训练日', 'Training day')}</span>
+                <select value={selectedDay.weekday} onChange={(event) => setRequestedDay(Number(event.target.value))}>
+                  {availableDays.map((day) => (
+                    <option value={day.weekday} key={day.weekday}>{names[day.weekday - 1]}</option>
+                  ))}
+                </select>
+              </label>
+              <p className="muted text-sm">
+                {selectedDay.exercises.length} {t('个动作', 'exercises')} · {Math.ceil(selectedDay.estimatedSeconds / 60)} {t('分钟（预计）', 'min estimated')}
+              </p>
+              <div>
+                <button className="button primary" type="button" disabled={pending} onClick={() => void startWorkout()} data-testid="start-workout">
+                  {t('开始记录', 'Start logging')} <ArrowRight aria-hidden="true" size={17} />
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 className="text-xl font-semibold">{plan ? t('请重新生成训练计划', 'Regenerate your training plan') : t('先创建你的训练计划', 'Create a training plan first')}</h2>
+              <p className="muted">{plan
+                ? t('当前动作库无法加载这份计划中的训练日。请重新生成后再开始记录。', 'The exercise library could not load a training day from this plan. Regenerate it before starting.')
+                : t('完成问卷后，即可按计划记录每组训练。', 'Complete the questionnaire to start logging planned workouts.')}</p>
+              <div><Link className="button primary" href="/onboarding/">{plan ? t('更新计划', 'Update plan') : t('开始问卷', 'Start questionnaire')}</Link></div>
+            </>
+          )}
+        </section>
+      )}
+
+      {ready && (!paused || painReport) && !completed && session && (
+        <div className="grid min-w-0 gap-4 min-[820px]:grid-cols-[minmax(0,1fr)_minmax(245px,0.43fr)]">
+          <section className="grid gap-3 min-[820px]:col-span-2" aria-label={t('训练安全', 'Workout safety')}>
+            {!painConfirm ? (
+              <button className="button quiet justify-self-start !text-[var(--danger)]" type="button" onClick={() => setPainConfirm(true)} data-testid="report-pain">
+                <AlertTriangle size={17} aria-hidden="true" /> {t('疼痛或不适', 'Pain or discomfort')}
+              </button>
+            ) : (
+              <div className="alert danger pain-alert" role="alert">
+                <h2>{t('出现新发或加重的疼痛？', 'New or worsening pain?')}</h2>
+                <p>{t('请停止训练。已经记录的组会保留，后续推荐将暂停。', 'Stop exercising. Logged sets will be kept and recommendations will pause.')}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button className="button danger" type="button" disabled={pending} onClick={() => void finishWorkout(true)} data-testid="stop-for-pain">
+                    {painReport ? t('重试保存停止记录', 'Retry saving stop') : t('停止并保存记录', 'Stop and save')}
+                  </button>
+                  {!painReport && <button className="button secondary" type="button" disabled={pending} onClick={() => setPainConfirm(false)}>{t('返回', 'Back')}</button>}
+                </div>
+              </div>
+            )}
+          </section>
+          <section className="panel min-w-0 p-5 sm:p-7" aria-label={t('当前训练组', 'Current workout set')}>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+              <span className="pill">{names[session.weekday - 1]} · {t('训练进行中', 'In progress')}</span>
+              <span className="muted tabular-nums" data-testid="workout-progress">
+                {t('已记录', 'Logged')} {session.sets.length}/{totalSets}
+              </span>
+            </div>
+
+            {activeExercise ? (
+              <>
+                <h2 className="text-2xl font-semibold" data-testid="active-exercise">{activeExercise.name[state.locale]}</h2>
+                <p className="muted mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                  <span>{t('第', 'Set')} {setIndex}/{activeExercise.sets} {t('组', '')}</span>
+                  <span>{activeExercise.reps.join('–')} {t('次', 'reps')}{activeExercise.unilateral && t('／每侧', ' / side')}</span>
+                  <span>RIR {activeExercise.rir.join('–')}</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock3 size={14} aria-hidden="true" /> {activeExercise.restSeconds} {t('秒休息', 'sec rest')}
+                  </span>
+                </p>
+                {hintGrams !== null && (
+                  <p className="muted mt-2 text-sm">
+                    {previousGrams === null ? t('起始建议', 'Suggested start') : t('上一组重量', 'Last set weight')} · {hintGrams / 1000} kg
+                  </p>
+                )}
+                {activeDetails && (
+                  <details className="mt-4 rounded-xl border border-[var(--line)] p-3.5">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold">
+                      {t('动作说明与注意事项', 'Technique and cautions')} <ChevronDown size={17} aria-hidden="true" />
+                    </summary>
+                    <div className="muted mt-2 grid gap-2 text-sm">
+                      <p>{activeDetails.instructions[state.locale]}</p>
+                      <p>{activeDetails.cautions[state.locale]}</p>
+                    </div>
+                  </details>
+                )}
+                {setIndex === 1 && substituteOptions.length > 0 && (
+                  <details data-testid="substitution-options" className="mt-3 rounded-xl border border-[var(--line)] p-3.5">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold">
+                      {t('选择替代动作', 'Choose an alternative')} <Repeat2 size={17} aria-hidden="true" />
+                    </summary>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {substituteOptions.map((item) => (
+                        <button
+                          key={item.exerciseId}
+                          className="button secondary"
+                          type="button"
+                          disabled={pending || painConfirm}
+                          data-testid="workout-substitute"
+                          onClick={() => void selectSubstitute(item.exerciseId)}
+                        >
+                          {exercisesById.get(item.exerciseId)?.name[state.locale]}
+                        </button>
+                      ))}
+                    </div>
+                  </details>
+                )}
+                <WorkoutSetForm
+                  key={entryKey}
+                  t={t}
+                  fields={fields}
+                  mode={activeExercise.mode}
+                  suggestedGrams={hintGrams}
+                  disabled={pending || painConfirm}
+                  onChange={(changed) => setEntry({ key: entryKey, fields: changed })}
+                  onComplete={() => void recordSet('completed')}
+                  onSkip={() => void recordSet('skipped')}
+                />
+                {validationError && <p className="alert mt-3" role="alert">{t('请输入有效的重量和完成次数。', 'Enter a valid weight and rep count.')}</p>}
+              </>
+            ) : (
+              <>
+                <h2 className="text-xl font-semibold">{t('所有计划组均已记录', 'All planned sets are logged')}</h2>
+                <p className="muted mt-2">{t('保存训练后，可在分析页查看本次明细。', 'Finish the workout to review its details in analytics.')}</p>
+              </>
+            )}
+          </section>
+
+          <aside className="panel self-start p-5 sm:p-6" aria-label={t('本次训练安排', 'This workout')}>
+            <h2 className="flex items-center gap-2 text-lg font-semibold">
+              <Activity size={19} aria-hidden="true" className="text-[var(--accent)]" />
+              {t('本次安排', 'Session outline')}
+            </h2>
+            <ol className="mt-3 divide-y divide-[var(--line)]">
+              {session.exercises.map((exercise) => (
+                <li key={exercise.planExerciseId} className="flex items-center justify-between gap-3 py-3 text-sm">
+                  <span>{exercise.name[state.locale]}</span>
+                  <span className="muted shrink-0 tabular-nums">{savedSets(exercise.exerciseId)}/{exercise.sets}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="muted my-3 text-sm" aria-live="polite">
+              {confirmedCount} {t('组已完成', 'sets completed')}
+            </p>
+            <button
+              className={activeExercise ? 'button secondary w-full' : 'button primary w-full'}
+              type="button"
+              disabled={pending || painConfirm}
+              onClick={() => void finishWorkout(false)}
+              data-testid="finish-workout"
+            >
+              {session.sets.length === 0 ? t('结束本次训练', 'End this workout') : t('结束并保存训练', 'Finish and save workout')}
+            </button>
+          </aside>
+
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,197 @@
+'use client';
+
+import { Activity, ArrowRight, CalendarDays, ChevronDown, CircleStop, Clock3, ListChecks } from 'lucide-react';
+import Link from 'next/link';
+import type { SetLog, WorkoutSession } from '../domain/types';
+import { useApp } from './app-provider';
+import { AnalyticsWeeklyChart } from './analytics-weekly-chart';
+
+const chartWeekCount = 8;
+
+function mondayOf(date: Date) {
+  const weekStart = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12);
+  weekStart.setDate(weekStart.getDate() - (weekStart.getDay() + 6) % 7);
+  return weekStart;
+}
+
+function dateKey(date: Date) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-');
+}
+
+function groupByWeek(workouts: WorkoutSession[], locale: string, now: Date) {
+  const currentWeek = mondayOf(now);
+  const format = new Intl.DateTimeFormat(locale, { month: 'numeric', day: 'numeric' });
+  const counts = new Map<string, number>();
+  for (const workout of workouts) {
+    const key = dateKey(mondayOf(new Date(workout.startedAt)));
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return Array.from({ length: chartWeekCount }, (_, i) => {
+    const week = new Date(currentWeek);
+    week.setDate(currentWeek.getDate() - (chartWeekCount - i - 1) * 7);
+    const key = dateKey(week);
+    return { key, label: format.format(week), count: counts.get(key) ?? 0 };
+  });
+}
+
+function describeLoad(load: SetLog['load'], t: (zh: string, en: string) => string) {
+  if (!load) return null;
+  switch (load.mode) {
+    case 'bodyweight':
+      return t('徒手', 'Bodyweight');
+    case 'band':
+      return load.label ? t('弹力带', 'Band') + ' · ' + load.label : t('弹力带', 'Band');
+    case 'perHand':
+      return (load.grams / 1000) + t(' kg／单手', ' kg per hand');
+    default:
+      return (load.grams / 1000) + ' kg';
+  }
+}
+
+function setStatus(set: SetLog, t: (zh: string, en: string) => string) {
+  if (set.status === 'completed') return t('完成', 'Completed');
+  if (set.status === 'skipped') return t('跳过', 'Skipped');
+  return t('停止', 'Stopped');
+}
+
+export function AnalyticsScreen() {
+  const { state, ready, error, refresh, t } = useApp();
+  const locale = state.locale === 'zh' ? 'zh-CN' : 'en-US';
+  const calendarFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
+  const monthFormat = new Intl.DateTimeFormat(locale, { month: 'short' });
+  const history = state.sessions
+    .filter((item) => item.status !== 'inProgress')
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const completedWorkouts = history.filter((item) =>
+    item.status === 'completed' && item.sets.some((set) => set.status === 'completed'),
+  );
+  const completedSets = history.reduce((sum, item) => sum + item.sets.filter((set) => set.status === 'completed').length, 0);
+  const weeks = ready ? groupByWeek(completedWorkouts, locale, new Date()) : [];
+  const recentWorkoutCount = weeks.reduce((sum, week) => sum + week.count, 0);
+
+  return (
+    <section className="screen">
+      <header className="screen-header">
+        <div>
+          <span className="eyebrow">{t('训练趋势', 'Training trends')}</span>
+          <h1>{t('训练分析', 'Training analytics')}</h1>
+          <p className="muted">{t('回顾真实的训练频率和每组表现。', 'Review your workout frequency and past sets.')}</p>
+        </div>
+      </header>
+
+      {!ready && !error && <p role="status" className="muted">{t('正在读取本机历史……', 'Loading local history…')}</p>}
+      {error && (
+        <div className="alert mb-4 flex flex-wrap items-center justify-between gap-3" role="alert">
+          {t('暂时无法读取最新的本机历史。', 'The latest local history is temporarily unavailable.')}
+          <button type="button" className="button secondary" onClick={() => void refresh()}>
+            {t('重新读取', 'Reload local history')}
+          </button>
+        </div>
+      )}
+
+      {ready && history.length === 0 && (
+        <section className="panel grid max-w-2xl gap-4 p-5 sm:p-7" data-testid="no-workout-history">
+          <CalendarDays size={26} aria-hidden="true" className="text-[var(--accent)]" />
+          <h2 className="text-xl font-semibold">{t('还没有训练历史', 'No workout history yet')}</h2>
+          <p className="muted">{t('保存一次训练后，即可在这里查看完成的组和每周训练次数。', 'Save a workout to see your sets and weekly activity here.')}</p>
+          <div>
+            <Link className="button primary" href="/workout/">
+              {t('前往训练记录', 'Go to workout logging')} <ArrowRight size={17} aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
+      )}
+
+      {ready && history.length > 0 && (
+        <div className="grid gap-4 sm:gap-5">
+          <div className="grid grid-cols-2 gap-3">
+            <section className="panel grid gap-2 p-4 sm:p-5" aria-label={t('已完成的训练', 'Completed workouts')}>
+              <div className="muted flex items-center gap-2 text-sm">
+                <Activity size={17} aria-hidden="true" /> {t('已完成训练', 'Completed workouts')}
+              </div>
+              <strong className="text-3xl font-semibold tabular-nums" data-testid="completed-workout-count">{completedWorkouts.length}</strong>
+            </section>
+            <section className="panel grid gap-2 p-4 sm:p-5" aria-label={t('已完成的组', 'Completed sets')}>
+              <div className="muted flex items-center gap-2 text-sm">
+                <ListChecks size={17} aria-hidden="true" /> {t('已完成组数', 'Completed sets')}
+              </div>
+              <strong className="text-3xl font-semibold tabular-nums">{completedSets}</strong>
+            </section>
+          </div>
+
+          {recentWorkoutCount > 0 ? (
+            <AnalyticsWeeklyChart weeks={weeks} t={t} />
+          ) : (
+            <section className="panel grid gap-1 p-5 sm:p-6">
+              <h2 className="text-lg font-semibold">{t('每周完成的训练', 'Completed workouts by week')}</h2>
+              <p className="muted text-sm">{t('最近八周暂无已完成的训练。', 'No completed workouts in the last eight weeks.')}</p>
+            </section>
+          )}
+
+          <section className="panel min-w-0 p-5 sm:p-6" aria-labelledby="history-heading">
+            <h2 id="history-heading" className="text-lg font-semibold">{t('训练历史', 'Workout history')}</h2>
+            <div className="mt-3 divide-y divide-[var(--line)]">
+              {history.map((workout) => {
+                const date = new Date(workout.startedAt);
+                const finishedSets = workout.sets.filter((set) => set.status === 'completed').length;
+                const stopped = workout.status === 'stopped';
+                const elapsedMinutes = Math.max(0, Math.round((new Date(workout.endedAt ?? workout.startedAt).getTime() - date.getTime()) / 60_000));
+                return (
+                  <details key={workout.id} data-testid="history-item" className="py-2.5">
+                    <summary className="flex cursor-pointer list-none items-center gap-3 py-1.5">
+                      <span className="grid min-w-12 place-items-center rounded-lg bg-[var(--tint)] px-2 py-1" aria-hidden="true">
+                        <strong className="text-base font-semibold tabular-nums">{date.getDate()}</strong>
+                        <span className="muted text-xs">{monthFormat.format(date)}</span>
+                      </span>
+                      <span className="grid min-w-0 grow gap-1">
+                        <strong className="font-semibold">{calendarFormat.format(date)}</strong>
+                        <span className="muted flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                          <span>{finishedSets} {t('组已完成', 'sets completed')}</span>
+                          {elapsedMinutes > 0 && (
+                            <span className="inline-flex items-center gap-1"><Clock3 size={13} aria-hidden="true" /> {elapsedMinutes} {t('分钟', 'min')}</span>
+                          )}
+                          {stopped && (
+                            <span className="inline-flex items-center gap-1"><CircleStop size={13} aria-hidden="true" /> {workout.pain ? t('因疼痛停止', 'Stopped due to pain') : t('提前结束', 'Ended early')}</span>
+                          )}
+                        </span>
+                      </span>
+                      <ChevronDown size={18} aria-hidden="true" className="shrink-0" />
+                    </summary>
+                    <div className="mt-3 grid gap-3 pb-2" data-testid="history-item-details">
+                      <p className="muted text-xs">{t('计划版本', 'Plan revision')} {workout.planRevision}</p>
+                      {workout.exercises.map((exercise) => {
+                        const recorded = workout.sets.filter((set) => set.exerciseId === exercise.exerciseId);
+                        if (recorded.length === 0) return null;
+                        return (
+                          <div className="rounded-lg border border-[var(--line)] px-3 py-2.5" key={exercise.planExerciseId}>
+                            <h3 className="font-semibold">{exercise.name[state.locale]}</h3>
+                            <ul className="mt-1 grid gap-2.5">
+                              {recorded.map((set) => {
+                                const pieces = [
+                                  describeLoad(set.load, t),
+                                  set.reps === null ? null : set.reps + t(' 次', ' reps') + (exercise.unilateral ? t('／每侧', ' / side') : ''),
+                                  set.rir === null ? null : 'RIR ' + (set.rir === 5 ? '5+' : set.rir),
+                                  set.fatigue === null ? null : t('疲劳', 'Fatigue') + ' ' + set.fatigue + '/5',
+                                ].filter((piece) => piece !== null);
+                                return (
+                                  <li key={set.setIndex} className="muted min-w-0 text-sm">
+                                    <span>{t('第', 'Set')} {set.setIndex}{t(' 组', '')} · {setStatus(set, t)}{pieces.length > 0 && ' · ' + pieces.join(' · ')}</span>
+                                    {set.notes && <p className="mt-0.5 break-words whitespace-pre-wrap">{set.notes}</p>}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
+    </section>
+  );
+}

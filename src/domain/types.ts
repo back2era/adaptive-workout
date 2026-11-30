@@ -162,4 +162,6 @@ export interface AppState {
   activePlanId: string | null;
   sessions: WorkoutSession[];
   painPaused: boolean;
+  safetyEventId: string | null;
+  resetId: string | null;
 }

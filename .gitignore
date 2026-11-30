@@ -15,11 +15,17 @@ next-env.d.ts
 *.key
 *.p12
 *.pfx
+id_rsa
+id_ed25519
+*api-key*
+*api_key*
 /private/
 /secrets/
 /resumes/
 /recordings/
 *resume*
 *résumé*
+*简历*
 *interview*record*
+*面试*录音*
 .DS_Store

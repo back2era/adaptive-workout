@@ -22,6 +22,8 @@ export function emptyState(): AppState {
     activePlanId: null,
     sessions: [],
     painPaused: false,
+    safetyEventId: null,
+    resetId: null,
   };
 }
 
@@ -46,12 +48,14 @@ function decodeState(value: unknown): AppState {
     !Array.isArray(state.sessions) || !state.sessions.every(isRecord) ||
     (state.activePlanId !== null &&
       (typeof state.activePlanId !== 'string' || !state.plans.some((plan) => plan.id === state.activePlanId))) ||
-    typeof state.painPaused !== 'boolean'
+    typeof state.painPaused !== 'boolean' ||
+    (state.safetyEventId !== undefined && state.safetyEventId !== null && typeof state.safetyEventId !== 'string') ||
+    (state.resetId !== undefined && state.resetId !== null && typeof state.resetId !== 'string')
   ) {
     throw new Error('The saved workout workspace is invalid.');
   }
 
-  return state as unknown as AppState;
+  return { ...state, safetyEventId: state.safetyEventId ?? null, resetId: state.resetId ?? null } as unknown as AppState;
 }
 
 function openDatabase(): Promise<IDBDatabase> {
