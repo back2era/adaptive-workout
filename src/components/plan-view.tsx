@@ -6,10 +6,10 @@ import { ArrowRight, CalendarDays, ChevronDown, CircleHelp, Clock3, Dumbbell, Fl
 import { useApp } from "@/components/app-provider";
 import { BodyMap } from "@/components/body-map";
 import { ExerciseDemo } from "@/components/exercise-demo";
-import { catalog } from "@/data/catalog";
-import { dayKindLabels, muscleLabels, patternLabels, splitLabels, warmupCues, weekdayLabels } from "@/domain/labels";
+import { catalog, planHasProtectionConflict } from "@/data/catalog";
+import { dayKindLabels, muscleLabels, patternLabels, regionLabels, splitLabels, warmupCues, weekdayLabels } from "@/domain/labels";
 import { calculateBarbellPlates, getProgressionAdvice } from "@/domain/progression";
-import type { MuscleId, PatternId, PlanDraft, PlanReason, StoredPlan, Weekday } from "@/domain/types";
+import type { DayKind, MuscleId, PatternId, PlanDraft, PlanReason, RegionId, StoredPlan, Weekday } from "@/domain/types";
 
 const catalogById = new Map(catalog.exercises.map(exercise => [exercise.id, exercise]));
 const ringColors = ["var(--ring-move)", "var(--ring-stand)", "var(--ring-exercise)"];
@@ -31,6 +31,37 @@ export function ReasonList({ reasons }: { reasons: PlanReason[] }) {
         return t("请检查近期参考训练组的数据格式。", "Check the format of optional benchmark sets.");
       case "noFeasiblePlan":
         return t("所选时间、器械和保护部位限制无法容纳基本训练。可尝试增加单次时间或调整可用器械。", "Your schedule, equipment, and protection limits cannot fit a basic session. Try allowing more time or adding equipment.");
+      case "noFeasibleCycle":
+        return t("符合当前条件的动作不足以组成基础训练。所有保护设置均已保留。", "The available exercises cannot form a basic session under your current settings. All protection settings have been kept.");
+      case "cycleReduced":
+        return t(
+          `当前条件下可安排 ${params?.actual} 练，原模板为 ${params?.requested} 练。请按下方实际安排训练。`,
+          `Your current settings support ${params?.actual} of the template’s ${params?.requested} sessions. Follow the schedule shown below.`,
+        );
+      case "cycleDayUnavailable": {
+        const name = dayKindLabels[params?.kind as DayKind]?.[locale];
+        if (!name) return null;
+        if (params?.cause === "protection") {
+          const protection = String(params.regions).split(",")
+            .map(region => regionLabels[region as RegionId]?.[locale])
+            .filter(Boolean).join(t("、", ", "));
+          return t(
+            `「${name}」未排入。当前${protection}设置下，符合条件的动作不足以组成该训练日。`,
+            `“${name}” was omitted. Too few exercises fit your ${protection} settings for this session.`,
+          );
+        }
+        if (params?.cause === "duration") {
+          return t(`「${name}」未排入。单次训练时长不足以完成基础动作和休息。`, `“${name}” was omitted. The session length cannot fit its basic exercises and rests.`);
+        }
+        return params?.cause === "accessories"
+          ? t(`「${name}」未排入。剩余辅助动作覆盖不足。`, `“${name}” was omitted. The remaining accessory exercises provide too little coverage.`)
+          : t(`「${name}」未排入。当前器械与动作限制下没有符合该训练日的动作。`, `“${name}” was omitted. No exercises match your equipment and movement limits for this session.`);
+      }
+      case "priorityLimited":
+      case "priorityUnavailable": {
+        const muscle = muscleLabels[params?.muscle as MuscleId]?.[locale];
+        return muscle ? t(`当前安排对优先肌群「${muscle}」的覆盖有限。`, `The current schedule provides limited coverage for your priority muscle group: ${muscle}.`) : null;
+      }
       case "conservative":
         return t("按稳妥入门档起步，给动作熟悉和身体适应留出余量。", "A beginner-friendly tier leaves room to learn movements and recover.");
       case "standard":
@@ -59,7 +90,7 @@ export function ReasonList({ reasons }: { reasons: PlanReason[] }) {
         return t("综合体能目标优先覆盖均衡的基础动作模式。", "The general fitness goal covers balanced foundational movement patterns.");
       case "coverageGap": {
         const label = patternLabels[params?.pattern as PatternId]?.[locale] ?? "";
-        return t(`当前器械或关节保护下未能覆盖「${label}」。可在设置中补充器械后重排。`, `Current constraints leave a gap for ${label.toLowerCase()}. Review equipment or limits to reassess.`);
+        return t(`当前条件下缺少「${label}」训练。`, `The current settings leave a gap for ${label.toLowerCase()}.`);
       }
       default:
         return null;
@@ -96,6 +127,7 @@ export function PlanOverview({
   const activeWeekDay = plan.days.find(item => item.weekday === selectedWeekday) ?? plan.days[0];
 
   const count = cycle ? cycle.length : plan.days.filter(item => item.kind !== "rest").length;
+  const reduced = plan.reasons.some(reason => reason.code === "cycleReduced");
   const total = Object.values(plan.volume).reduce((sum, item) => sum + item.sets, 0);
   const muscleIds = Object.keys(muscleLabels) as MuscleId[];
   const maxMuscleSets = Math.max(1, ...muscleIds.map(id => plan.volume[id].sets));
@@ -159,12 +191,22 @@ export function PlanOverview({
         startHref: `/workout/?day=${activeWeekDay.weekday}`,
       };
 
+  if (!preview && planHasProtectionConflict(plan)) {
+    return (
+      <section className="panel empty" role="alert">
+        <h2>{t("请重新生成训练计划", "Regenerate your training plan")}</h2>
+        <p className="muted">{t("这份计划中的动作与已选保护部位冲突。重新生成时会保留你的保护设置。", "This plan contains exercises that conflict with your protection settings. Regenerating keeps those settings.")}</p>
+        <Link className="button primary" href="/onboarding/">{t("重新定制计划", "Update training plan")}</Link>
+      </section>
+    );
+  }
+
   return (
     <div className="stack">
       <div className="bento-kpi-grid">
         <div className="bento-kpi">
           <span className="bento-kpi-label">{t("分化模式", "Training split")}</span>
-          <strong className="bento-kpi-value">{splitLabels[plan.split][locale]}</strong>
+          <strong className="bento-kpi-value">{reduced ? t("受限训练循环", "Reduced training cycle") : splitLabels[plan.split][locale]}</strong>
         </div>
         <div className="bento-kpi">
           <span className="bento-kpi-label">{t("每轮循环", "Cycle length")}</span>
@@ -180,11 +222,14 @@ export function PlanOverview({
         </div>
       </div>
 
-      {limited && (
+      {(limited || reduced) && (
         <div className="alert" role="status">
           <CircleHelp size={19} />
           <span>
-            {t(
+            {reduced ? t(
+              `当前条件下每轮安排 ${count} 练。未排入的训练日和覆盖缺口见下方说明。`,
+              `The current cycle has ${count} sessions. See the omitted days and coverage gaps below.`,
+            ) : t(
               "在当前器械或关节保护下，部分动作模式有所调整，详情见下方说明。",
               "Your equipment or protection limits adjusted some movement patterns. See details below.",
             )}
@@ -272,7 +317,9 @@ export function PlanOverview({
             <>
               <div className="alert info text-xs sm:text-sm">
                 <Sparkles size={17} className="shrink-0 text-[var(--accent)]" />
-                <span>{warmupCues[activeDayData.kind][locale]}</span>
+                <span>{plan.profile.excludedRegions.length > 0
+                  ? t("热身时也请遵守已选保护限制。", "Keep your selected protection limits during warm-up.")
+                  : warmupCues[activeDayData.kind][locale]}</span>
               </div>
 
               <ol className="exercise-card-list">

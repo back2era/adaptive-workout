@@ -1,39 +1,51 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { ArrowRight, ClipboardList, ShieldAlert } from "lucide-react";
 import { useApp } from "@/components/app-provider";
-import { PlanOverview } from "@/components/plan-view";
+import { PlanOverview, ReasonList } from "@/components/plan-view";
 import { catalog } from "@/data/catalog";
 import { localDate } from "@/domain/calendar";
 import { splitShortLabels } from "@/domain/labels";
 import { generatePlan } from "@/domain/planner";
-import type { SplitPreference, StoredPlan, TrainingProfile } from "@/domain/types";
+import type { PlanDraft, PlanResult, SplitPreference, StoredPlan, TrainingProfile } from "@/domain/types";
 
 export default function PlanPage() {
-  const { state, ready, pending, pendingSafetyId, mutate, t } = useApp();
+  const { state, ready, pending, pendingSafetyId, readSafetyHold, mutate, t } = useApp();
+  const [proposal, setProposal] = useState<{ sourceId: string; result: PlanResult } | null>(null);
   const plan = state.plans.find(item => item.id === state.activePlanId);
   const locale = state.locale;
+  const proposed = proposal?.sourceId === plan?.id ? proposal?.result : undefined;
 
-  async function quickAdjust(patch: Partial<TrainingProfile>) {
-    if (!plan || pending) return;
-    const nextProfile: TrainingProfile = { ...plan.profile, ...patch };
-    const result = generatePlan({ profile: nextProfile, asOfDate: localDate() }, catalog);
-    if (result.status === "blocked") return;
-    await mutate(current => {
+  async function applyAdjustment(sourceId: string, draft: PlanDraft) {
+    const saved = await mutate(current => {
+      if (current.activePlanId !== sourceId || current.painPaused || readSafetyHold()) return current;
       const updatedPlan: StoredPlan = {
-        ...result.plan,
+        ...draft,
         id: crypto.randomUUID(),
         revision: Math.max(0, ...current.plans.map(item => item.revision)) + 1,
         createdAt: new Date().toISOString(),
       };
       return {
         ...current,
-        profile: result.plan.profile,
+        profile: draft.profile,
         plans: [...current.plans, updatedPlan],
         activePlanId: updatedPlan.id,
       };
     });
+    if (saved) setProposal(null);
+  }
+
+  async function quickAdjust(patch: Partial<TrainingProfile>) {
+    if (!plan || pending) return;
+    const nextProfile: TrainingProfile = { ...plan.profile, ...patch };
+    const result = generatePlan({ profile: nextProfile, asOfDate: localDate() }, catalog);
+    if (result.status !== "ready") {
+      setProposal({ sourceId: plan.id, result });
+      return;
+    }
+    await applyAdjustment(plan.id, result.plan);
   }
 
   return (
@@ -108,11 +120,28 @@ export default function PlanPage() {
               ))}
             </div>
           </section>
-          <PlanOverview
-            plan={plan}
-            key={plan.id}
-            limited={plan.reasons.some(reason => ["coverageGap", "priorityLimited", "reducedDays"].includes(reason.code))}
-          />
+          {proposed?.status === "blocked" && (
+            <section className="panel stack" role="alert">
+              <h2>{t("这次调整无法生成计划", "These changes cannot produce a plan")}</h2>
+              <ReasonList reasons={proposed.reasons} />
+              <div><button className="button secondary" type="button" onClick={() => setProposal(null)}>{t("关闭提示", "Dismiss")}</button></div>
+            </section>
+          )}
+          {proposed?.status === "limited" ? (
+            <section className="stack" aria-label={t("受限方案预览", "Reduced plan preview")}>
+              <PlanOverview plan={proposed.plan} key={`preview-${plan.id}`} preview limited />
+              <div className="button-row">
+                <button className="button primary" type="button" disabled={pending} onClick={() => void applyAdjustment(plan.id, proposed.plan)}>{t("启用受限方案", "Activate reduced plan")}</button>
+                <button className="button secondary" type="button" disabled={pending} onClick={() => setProposal(null)}>{t("保留当前计划", "Keep current plan")}</button>
+              </div>
+            </section>
+          ) : (
+            <PlanOverview
+              plan={plan}
+              key={plan.id}
+              limited={plan.reasons.some(reason => ["coverageGap", "priorityLimited", "priorityUnavailable", "reducedDays"].includes(reason.code))}
+            />
+          )}
         </>
       )}
     </section>

@@ -3,7 +3,7 @@
 import { Activity, AlertTriangle, ArrowRight, Check, ChevronDown, Clock3, Dumbbell, Repeat2, Timer, TrendingUp } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { catalog } from '../data/catalog';
+import { catalog, planHasProtectionConflict } from '../data/catalog';
 import { dayKindLabels } from '../domain/labels';
 import { getProgressionAdvice } from '../domain/progression';
 import type {
@@ -144,6 +144,10 @@ export function WorkoutScreen() {
       : null;
 
   const session = state.sessions.find((item) => item.status === 'inProgress');
+  const sessionPlan = session ? state.plans.find((item) => item.id === session.planId) : plan;
+  const protectionConflict = sessionPlan ? planHasProtectionConflict(session
+    ? { profile: sessionPlan.profile, days: [session] }
+    : sessionPlan) : false;
   const savedWorkSets = (exerciseId: string) =>
     session?.sets.filter((set) => set.exerciseId === exerciseId && !set.isWarmup).length ?? 0;
   const totalLoggedForExercise = (exerciseId: string) =>
@@ -171,7 +175,7 @@ export function WorkoutScreen() {
   const names = weekdayNames[state.locale];
 
   async function startWorkout() {
-    if (!plan || !chosenPrestart || pending || paused || readSafetyHold() || session) return;
+    if (!plan || !chosenPrestart || pending || paused || readSafetyHold() || session || protectionConflict) return;
     const training: WorkoutSession = {
       id: globalThis.crypto.randomUUID(),
       planId: plan.id,
@@ -203,7 +207,7 @@ export function WorkoutScreen() {
   }
 
   async function recordSet(status: 'completed' | 'skipped') {
-    if (!session || !activeExercise || pending || paused || readSafetyHold() || painConfirm) return;
+    if (!session || !activeExercise || pending || paused || readSafetyHold() || painConfirm || protectionConflict) return;
     const actualLoad = getActualLoad(activeExercise.mode, fields);
     const reps = optionalNumber(fields.reps, 1, 100);
     if (status === 'completed' && (reps === null || actualLoad === null)) {
@@ -242,7 +246,7 @@ export function WorkoutScreen() {
   }
 
   async function selectSubstitute(exerciseId: string) {
-    if (!session || !activeExercise || setIndex !== 1 || pending || paused || readSafetyHold() || painConfirm) return;
+    if (!session || !activeExercise || setIndex !== 1 || pending || paused || readSafetyHold() || painConfirm || protectionConflict) return;
     const prescription = activeExercise.substitutes.find((item) => item.exerciseId === exerciseId);
     const substitute = exercisesById.get(exerciseId);
     if (!prescription || !substitute || session.exercises.some((item) => item.exerciseId === exerciseId)) return;
@@ -396,7 +400,18 @@ export function WorkoutScreen() {
         </section>
       )}
 
-      {ready && !paused && !painReport && !completed && !session && (
+      {ready && !paused && !painReport && !completed && protectionConflict && (
+        <section className="panel empty max-w-2xl" role="alert">
+          <h2>{t('请重新生成训练计划', 'Regenerate your training plan')}</h2>
+          <p className="muted">{t('这份训练安排中的动作与已选保护部位冲突。已记录的训练数据会保留。', 'This workout contains exercises that conflict with your protection settings. Saved training data will be kept.')}</p>
+          <div className="button-row">
+            <Link className="button primary" href="/onboarding/">{t('重新定制计划', 'Update training plan')}</Link>
+            {session && <button className="button secondary" type="button" disabled={pending} onClick={() => void finishWorkout(false)}>{t('结束本次训练', 'End this workout')}</button>}
+          </div>
+        </section>
+      )}
+
+      {ready && !paused && !painReport && !completed && !session && !protectionConflict && (
         <section className="panel grid max-w-2xl gap-4 p-5 sm:p-7">
           <span className="empty-icon">
             <Dumbbell size={23} aria-hidden="true" />
@@ -449,7 +464,7 @@ export function WorkoutScreen() {
         </section>
       )}
 
-      {ready && (!paused || painReport) && !completed && session && (
+      {ready && ((!paused && !protectionConflict) || painReport) && !completed && session && (
         <div className="grid min-w-0 gap-4 min-[820px]:grid-cols-[minmax(0,1fr)_minmax(260px,0.44fr)]">
           <section
             className="panel flex flex-wrap items-center justify-between gap-3 py-3.5 px-4 min-[820px]:col-span-2"

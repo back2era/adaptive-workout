@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { catalog } from '../src/data/catalog';
+import { catalog, planHasProtectionConflict } from '../src/data/catalog';
 
 describe('the exercise catalog', () => {
   it('includes complete bilingual, uniquely identified entries', () => {
@@ -37,6 +37,17 @@ describe('the exercise catalog', () => {
     const byId = new Map(catalog.exercises.map((exercise) => [exercise.id, exercise]));
     expect(byId.get('anchored-band-row')?.equipment).toEqual(['band', 'bandAnchor']);
     expect(byId.get('barbell-back-squat')?.equipment).toEqual(['barbell', 'rack', 'safeties']);
+  });
+
+  it('checks updated wrist protection against saved exercises and substitutes', () => {
+    const oldPlan = { profile: { excludedRegions: ['wrist'] as const }, days: [
+      { exercises: [{ exerciseId: 'machine-leg-press', substitutes: [{ exerciseId: 'seated-dumbbell-calf-raise' }] }] },
+    ] };
+    expect(planHasProtectionConflict(oldPlan)).toBe(true);
+    expect(planHasProtectionConflict({ ...oldPlan, profile: { excludedRegions: [] } })).toBe(false);
+    for (const id of ['cable-chest-fly', 'cable-face-pull', 'dumbbell-rear-delt-fly']) {
+      expect(catalog.exercises.find(exercise => exercise.id === id)?.regions).toContain('wrist');
+    }
   });
 
   it('includes local two-frame demonstration photos for every catalog exercise', () => {

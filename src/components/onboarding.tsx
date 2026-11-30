@@ -664,7 +664,10 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
         {step === 3 && !guardChanged && preview?.status !== "blocked" && (
           <Button data-testid="activate-plan" disabled={pending} onClick={() => void activate()}>
             <Check size={18} />
-            {pending ? t("正在保存计划…", "Saving your plan…") : t("启用这份计划", "Activate this plan")}
+            {pending ? t("正在保存计划…", "Saving your plan…") :
+              preview?.plan.reasons.some(reason => reason.code === "cycleReduced")
+                ? t("启用受限方案", "Activate reduced plan")
+                : t("启用这份计划", "Activate this plan")}
           </Button>
         )}
       </div>

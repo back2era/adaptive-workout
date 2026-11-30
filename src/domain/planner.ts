@@ -1,4 +1,4 @@
-import { getSplitBlueprint, type BlueprintSlot, type SplitKind } from './blueprints';
+import { getSplitBlueprint, type BlueprintDay, type BlueprintSlot, type SplitKind } from './blueprints';
 import { defaultRules, type TrainingRules } from './rules';
 import type {
   Benchmark, DayKind, Exercise, ExerciseCatalog, ExercisePrescription, MuscleId, PatternId,
@@ -9,6 +9,7 @@ type Tier = PlanDraft['tier'];
 type TrainingDayKind = Exclude<DayKind, 'rest'>;
 type WorkingExercise = { exercise: Exercise; prescription: ExercisePrescription; substituteChain?: readonly string[] };
 type WorkingDay = { weekday: Weekday; kind: TrainingDayKind; items: WorkingExercise[] };
+type UnavailableCycleDay = { template: BlueprintDay; cause: 'candidates' | 'duration' | 'accessories' };
 
 const muscles = ['quads', 'glutes', 'hamstrings', 'chest', 'back', 'shoulders', 'biceps', 'triceps', 'core', 'calves'] as const;
 const equipment = ['dumbbell', 'band', 'bandAnchor', 'bench', 'barbell', 'rack', 'safeties', 'cable', 'legPress',
@@ -288,7 +289,7 @@ function buildSplitCycle(
   tier: Tier,
   evaluationDay: number,
   rules: TrainingRules,
-): { cycle: SplitCycleDay[]; week: WorkingDay[] } | undefined {
+): { cycle: SplitCycleDay[]; week: WorkingDay[]; omitted: UnavailableCycleDay[] } {
   const includeCore = profile.priorityMuscles.includes('core');
   const blueprint = getSplitBlueprint(split, includeCore);
   const candidateById = new Map(candidates.map((ex) => [ex.id, ex]));
@@ -297,6 +298,7 @@ function buildSplitCycle(
   const defaultSets = tier === 'standard' ? 3 : 2;
 
   const builtDays: { kind: TrainingDayKind; items: WorkingExercise[] }[] = [];
+  const omitted: UnavailableCycleDay[] = [];
 
   for (const template of blueprint) {
     const picked: { slotIndex: number; slot: BlueprintSlot; exercise: Exercise }[] = [];
@@ -323,7 +325,10 @@ function buildSplitCycle(
       }
     }
 
-    if (picked.length === 0) return undefined;
+    if (picked.length === 0) {
+      omitted.push({ template, cause: 'candidates' });
+      continue;
+    }
 
     const orderedPicked = [...picked].sort(
       (a, b) => Number(b.exercise.kind === 'compound') - Number(a.exercise.kind === 'compound') || a.slotIndex - b.slotIndex,
@@ -344,11 +349,24 @@ function buildSplitCycle(
       });
     }
 
-    // Scale down sets cleanly if even minimal items exceed tight sessions
-    while (items.some((i) => i.prescription.sets > 2) && estimateSeconds(items, rules) > timeLimit) {
-      const target = [...items].reverse().find((i) => i.prescription.sets > 2);
-      if (!target) break;
-      target.prescription.sets -= 1;
+    const coversSession = () => items.some(({ exercise }) => exercise.kind === 'compound') ||
+      new Set(items.map(({ exercise }) => exercise.volumeMuscle)).size >= 2;
+    const coveredBeforeTrim = coversSession();
+    while (items.length && estimateSeconds(items, rules) > timeLimit) {
+      const target = items.findLast(item => item.prescription.sets > 1);
+      if (target) {
+        target.prescription.sets -= 1;
+      } else {
+        const lowest = orderedPicked.reduce((index, entry, current) =>
+          entry.slot.importance <= orderedPicked[index].slot.importance ? current : index, 0);
+        orderedPicked.splice(lowest, 1);
+        items.splice(lowest, 1);
+      }
+    }
+
+    if (!coversSession()) {
+      omitted.push({ template, cause: coveredBeforeTrim ? 'duration' : 'accessories' });
+      continue;
     }
 
     builtDays.push({ kind: template.kind, items });
@@ -356,6 +374,7 @@ function buildSplitCycle(
 
   // Distribute cycle days across 7 weekdays cleanly for compatibility with PlanDay[]
   const cycleDayMap: Record<number, Weekday[]> = {
+    1: [1],
     2: [1, 4],
     3: [1, 3, 5],
     4: [1, 2, 4, 5],
@@ -380,7 +399,28 @@ function buildSplitCycle(
     };
   });
 
-  return { cycle, week };
+  return { cycle, week, omitted };
+}
+
+function cycleExclusions(
+  omitted: UnavailableCycleDay[],
+  candidatesBeforeProtection: Exercise[],
+  profile: TrainingProfile,
+): PlanReason[] {
+  return omitted.map(({ template, cause }) => {
+    const slotIds = new Set(template.slots.flatMap(slot => slot.chain));
+    const blockedRegions = new Set(candidatesBeforeProtection
+      .filter(exercise => slotIds.has(exercise.id))
+      .flatMap(exercise => exercise.regions.filter(region => profile.excludedRegions.includes(region))));
+    return {
+      code: 'cycleDayUnavailable',
+      params: {
+        kind: template.kind,
+        cause: blockedRegions.size && cause !== 'duration' ? 'protection' : cause,
+        regions: orderedStrings([...blockedRegions]).join(','),
+      },
+    };
+  });
 }
 
 // =====================================================================
@@ -586,9 +626,19 @@ export function generatePlan(input: PlanInput, catalog: ExerciseCatalog, rules: 
   // Use modern 2/3/4/5-way split cycle when applicable
   const smartSplit = resolveSmartSplit(profile, candidates, tier);
   if (smartSplit !== 'legacy') {
-    const built = buildSplitCycle(smartSplit, candidates, profile, tier, evaluationDay, rules);
-    if (!built) return { status: 'blocked', reasons: [{ code: 'noFeasiblePlan' }] };
-    const { cycle, week } = built;
+    const { cycle, week, omitted } = buildSplitCycle(smartSplit, candidates, profile, tier, evaluationDay, rules);
+    const beforeProtection = omitted.length && profile.excludedRegions.length
+      ? availableExercises({ ...profile, excludedRegions: [] }, catalog.exercises, tier, evaluationDay, rules)
+      : [];
+    const exclusions = cycleExclusions(omitted, beforeProtection, profile);
+    const usedPatterns = new Set(cycle.length
+      ? week.flatMap(day => day.items.map(item => item.exercise.pattern))
+      : candidates.map(exercise => exercise.pattern));
+    const gaps = rules.basePatterns.filter(pattern => !usedPatterns.has(pattern));
+    const gapReasons = gaps.map(pattern => ({ code: 'coverageGap', params: { pattern } }));
+    if (!cycle.length) {
+      return { status: 'blocked', reasons: [{ code: 'noFeasibleCycle' }, ...exclusions, ...gapReasons] };
+    }
     const volume = volumeFor(week);
     const byWeekday = new Map(week.map((day) => [day.weekday, day]));
     const days = rules.weekdays.map((weekday): PlanDay => {
@@ -599,15 +649,18 @@ export function generatePlan(input: PlanInput, catalog: ExerciseCatalog, rules: 
 
     const reasons: PlanReason[] = [
       { code: tier },
-      { code: smartSplit },
+      omitted.length
+        ? { code: 'cycleReduced', params: { requested: cycle.length + omitted.length, actual: cycle.length } }
+        : { code: smartSplit },
       { code: goalReason[profile.goal] },
+      ...exclusions,
+      ...gapReasons,
     ];
-    const usedPatterns = new Set(week.flatMap((day) => day.items.map((item) => item.exercise.pattern)));
-    const gaps = rules.basePatterns.filter((pattern) => !usedPatterns.has(pattern));
-    gaps.forEach((pattern) => reasons.push({ code: 'coverageGap', params: { pattern } }));
+    const missedPriorities = profile.priorityMuscles.filter(muscle => volume[muscle].sets === 0);
+    missedPriorities.forEach(muscle => reasons.push({ code: 'priorityUnavailable', params: { muscle } }));
 
     return {
-      status: gaps.length > 0 ? 'limited' : 'ready',
+      status: omitted.length || gaps.length || missedPriorities.length ? 'limited' : 'ready',
       plan: {
         algorithmVersion: rules.version,
         catalogVersion: catalog.version,
