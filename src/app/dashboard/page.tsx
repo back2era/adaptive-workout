@@ -14,9 +14,6 @@ export default function Dashboard() {
   const { ready, state, pendingSafetyId, t } = useApp();
   const locale = state.locale;
   const plan = state.plans.find(item => item.id === state.activePlanId);
-  const splitName = plan?.reasons.some(reason => reason.code === "cycleReduced")
-    ? t("受限训练循环", "Reduced training cycle")
-    : plan && splitLabels[plan.split][locale];
   const draft = state.sessions.find(item => item.status === "inProgress");
   const now = new Date();
   const today = localWeekday(now);
@@ -214,7 +211,7 @@ export default function Dashboard() {
               <div className="flex items-center justify-between gap-2">
                 <div className="section-heading">
                   <Flame size={19} />
-                  <h2>{splitName}</h2>
+                  <h2>{splitLabels[plan.split][locale]}</h2>
                 </div>
                 <span className="muted text-xs">
                   {t("任意一天去练均可按顺序推进", "Train in order anytime")}
@@ -315,7 +312,7 @@ export default function Dashboard() {
                 <CalendarDays size={15} className="text-[var(--ring-stand)]" />
                 {t("当前分化", "Split")}
               </span>
-              <strong className="bento-kpi-value">{splitName}</strong>
+              <strong className="bento-kpi-value">{splitLabels[plan.split][locale]}</strong>
             </div>
             <div className="bento-kpi">
               <span className="bento-kpi-label">

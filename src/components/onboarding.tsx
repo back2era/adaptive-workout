@@ -9,9 +9,9 @@ import { PlanOverview, ReasonList } from "@/components/plan-view";
 import { Button } from "@/components/ui/button";
 import { catalog } from "@/data/catalog";
 import { localDate } from "@/domain/calendar";
-import { equipmentLabels, experienceLabels, goalLabels, muscleLabels, regionLabels, splitShortLabels } from "@/domain/labels";
+import { equipmentLabels, experienceLabels, goalLabels, muscleLabels, splitShortLabels } from "@/domain/labels";
 import { generatePlan } from "@/domain/planner";
-import type { EquipmentId, EquipmentPreset, ExperienceLevel, Goal, PlanResult, RegionId, SplitPreference, StoredPlan, TrainingProfile, WorkoutSession } from "@/domain/types";
+import type { EquipmentId, EquipmentPreset, ExperienceLevel, Goal, PlanResult, SplitPreference, StoredPlan, TrainingProfile, WorkoutSession } from "@/domain/types";
 
 const PRESET_EQUIPMENT: Record<Exclude<EquipmentPreset, "custom">, EquipmentId[]> = {
   bodyweight: [],
@@ -69,8 +69,6 @@ const EXP_ICONS: Record<ExperienceLevel, typeof Sprout> = {
   intermediate: Target,
   advanced: Flame,
 };
-
-const QUICK_REGIONS: RegionId[] = ["knee", "back", "shoulder", "wrist", "elbow", "hip", "ankle"];
 
 function recommendedSplitSummary(exp: ExperienceLevel | undefined, t: (zh: string, en: string) => string) {
   if (exp === "beginner") {
@@ -140,7 +138,7 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
   const titles = [
     t("目标与基础", "Goal & Experience"),
     t("场地与分化", "Gear & Split"),
-    t("重点部位与保护", "Focus & Comfort"),
+    t("训练重点", "Training focus"),
     t("你的专属训练计划", "Your Custom Plan"),
   ];
 
@@ -281,7 +279,7 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
               : step === 1
                 ? t("选择训练场地与分化循环（如胸背腿三分化），去练时按顺序推进即可，不必死板绑定星期几。", "Choose your gear and split cycle—train on your own schedule without rigid weekday locks.")
                 : step === 2
-                  ? t("点选想重点加强的部位或需要保护的关节，没有特殊要求可直接生成计划。", "Tap muscles to emphasize or joints to protect—or skip straight to your plan.")
+                  ? t("也可以跳过，直接生成计划。", "You can skip this step and generate your plan.")
                   : t("随时可在下方直接切换两/三/四/五分化或调整单次时长。", "Switch splits or session duration right here before activating.")}
           </p>
         </div>
@@ -533,50 +531,31 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
           )}
 
           {step === 2 && (
-            <>
-              <fieldset className="stack">
-                <legend>{t("1. 重点想加强哪些部位？（可选，默认均衡安排）", "1. Muscles to prioritize (optional)")}</legend>
-                <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-subtle)] p-4">
-                  <BodyMap
-                    locale={locale}
-                    mode="select"
-                    selected={profile.priorityMuscles}
-                    onToggle={(muscle) => change("priorityMuscles", toggle(profile.priorityMuscles, muscle))}
-                  />
-                  <div className="choice-group mt-3 justify-center">
-                    {typedKeys(muscleLabels).map((muscle) => (
-                      <button
-                        key={muscle}
-                        type="button"
-                        className="quick-pill !rounded-full"
-                        data-testid={`priority-${muscle}`}
-                        aria-pressed={profile.priorityMuscles.includes(muscle)}
-                        onClick={() => change("priorityMuscles", toggle(profile.priorityMuscles, muscle))}
-                      >
-                        {muscleLabels[muscle][locale]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </fieldset>
-
-              <fieldset className="stack">
-                <legend>{t("2. 需要回避或保护的关节部位（可选）", "2. Joints to protect (optional)")}</legend>
-                <div className="choice-group">
-                  {QUICK_REGIONS.map((region) => (
-                    <label key={region} className="choice">
-                      <input
-                        type="checkbox"
-                        data-testid={`region-${region}`}
-                        checked={profile.excludedRegions.includes(region)}
-                        onChange={() => change("excludedRegions", toggle(profile.excludedRegions, region))}
-                      />
-                      {regionLabels[region][locale]}
-                    </label>
+            <fieldset className="stack">
+              <legend>{t("想优先训练哪些肌群？（可选）", "Muscles to prioritize (optional)")}</legend>
+              <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-subtle)] p-4">
+                <BodyMap
+                  locale={locale}
+                  mode="select"
+                  selected={profile.priorityMuscles}
+                  onToggle={(muscle) => change("priorityMuscles", toggle(profile.priorityMuscles, muscle))}
+                />
+                <div className="choice-group mt-3 justify-center">
+                  {typedKeys(muscleLabels).map((muscle) => (
+                    <button
+                      key={muscle}
+                      type="button"
+                      className="quick-pill !rounded-full"
+                      data-testid={`priority-${muscle}`}
+                      aria-pressed={profile.priorityMuscles.includes(muscle)}
+                      onClick={() => change("priorityMuscles", toggle(profile.priorityMuscles, muscle))}
+                    >
+                      {muscleLabels[muscle][locale]}
+                    </button>
                   ))}
                 </div>
-              </fieldset>
-            </>
+              </div>
+            </fieldset>
           )}
         </div>
       )}
@@ -664,10 +643,7 @@ function Wizard({ initial }: { initial: TrainingProfile }) {
         {step === 3 && !guardChanged && preview?.status !== "blocked" && (
           <Button data-testid="activate-plan" disabled={pending} onClick={() => void activate()}>
             <Check size={18} />
-            {pending ? t("正在保存计划…", "Saving your plan…") :
-              preview?.plan.reasons.some(reason => reason.code === "cycleReduced")
-                ? t("启用受限方案", "Activate reduced plan")
-                : t("启用这份计划", "Activate this plan")}
+            {pending ? t("正在保存计划…", "Saving your plan…") : t("启用这份计划", "Activate this plan")}
           </Button>
         )}
       </div>

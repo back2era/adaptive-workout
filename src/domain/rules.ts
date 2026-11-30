@@ -50,7 +50,7 @@ export type TrainingRules = {
 };
 
 export const defaultRules: TrainingRules = {
-  version: '2.0.1',
+  version: '2.0.0',
   weekdays: [1, 2, 3, 4, 5, 6, 7],
   minimumMinutes: 15,
   maximumMinutes: 90,

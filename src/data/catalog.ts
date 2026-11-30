@@ -1,4 +1,4 @@
-import type { Exercise, ExerciseCatalog, MuscleId, PatternId, RegionId } from '../domain/types';
+import type { Exercise, ExerciseCatalog, MuscleId, PatternId } from '../domain/types';
 
 type ExerciseEntry = Omit<Exercise, 'volumeMuscle' | 'pattern' | 'substitutes'>;
 
@@ -12,7 +12,7 @@ function movements(pattern: PatternId, volumeMuscle: MuscleId, entries: Exercise
 }
 
 export const catalog: ExerciseCatalog = {
-  version: '2.0.1',
+  version: '2.0.0',
   exercises: [
     ...movements('squat', 'quads', [
       {
@@ -45,7 +45,7 @@ export const catalog: ExerciseCatalog = {
         instructions: { zh: '双手持哑铃自然垂于体侧，单脚向后撤步屈膝下蹲，前脚发力蹬回站立，两侧交替或分侧完成。', en: 'Hold dumbbells at your sides, step one foot back into a lunge, and drive through your front foot to stand.' },
         cautions: { zh: '保持躯干直立，前膝与脚尖同向，向后撤步对膝关节更友好。', en: 'Keep your torso tall and front knee tracking with your toes.' },
         primary: ['quads', 'glutes'], secondary: ['hamstrings', 'core'], equipment: ['dumbbell'], difficulty: 1, kind: 'compound',
-        regions: ['hip', 'knee', 'ankle', 'wrist'], mode: 'perHand', unilateral: true,
+        regions: ['hip', 'knee', 'ankle'], mode: 'perHand', unilateral: true,
       },
       {
         id: 'bulgarian-split-squat',
@@ -53,7 +53,7 @@ export const catalog: ExerciseCatalog = {
         instructions: { zh: '后脚脚背搭在训练凳上，双手持哑铃，前脚踩稳垂直下蹲至大腿接近水平后蹬起。', en: 'Rest one rear foot on a bench with dumbbells in hand. Lower straight down over the front leg, then press back up.' },
         cautions: { zh: '先徒手找好站距再拿哑铃，控制下放速度避免膝盖内扣。', en: 'Find your stance unloaded first and keep your front knee stable.' },
         primary: ['quads', 'glutes'], secondary: ['core'], equipment: ['dumbbell', 'bench'], difficulty: 2, kind: 'compound',
-        regions: ['hip', 'knee', 'ankle', 'wrist'], mode: 'perHand', unilateral: true,
+        regions: ['hip', 'knee', 'ankle'], mode: 'perHand', unilateral: true,
       },
       {
         id: 'machine-leg-press',
@@ -95,7 +95,7 @@ export const catalog: ExerciseCatalog = {
         instructions: { zh: '仰卧屈膝，双手扶稳放在髋前的一只哑铃。以髋部发力抬起，再控制下降。', en: 'Lie with your knees bent and secure one dumbbell over the front of your hips with both hands. Lift at your hips and lower with control.' },
         cautions: { zh: '先用轻重量。用软垫缓冲接触面，确保哑铃始终稳固。', en: 'Start light. Pad the contact area and keep the dumbbell stable throughout.' },
         primary: ['glutes'], secondary: ['hamstrings', 'core'], equipment: ['dumbbell'], difficulty: 1, kind: 'compound',
-        regions: ['back', 'hip', 'knee', 'wrist'], mode: 'total', unilateral: false,
+        regions: ['back', 'hip', 'knee'], mode: 'total', unilateral: false,
       },
       {
         id: 'bench-hip-thrust',
@@ -137,7 +137,7 @@ export const catalog: ExerciseCatalog = {
         instructions: { zh: '单脚站稳微屈膝，另一腿向后伸直保持平衡，俯身送髋让哑铃贴近支撑腿下降，再夹臀站直。', en: 'Balance on one slightly bent leg while extending the other back. Hinge forward lowering the dumbbell near your shin, then stand.' },
         cautions: { zh: '保持骨盆水平不翻转，可先轻扶墙面或训练凳练习平衡。', en: 'Keep hips square to the floor; lightly hold a support if needed for balance.' },
         primary: ['hamstrings', 'glutes'], secondary: ['core', 'calves'], equipment: ['dumbbell'], difficulty: 2, kind: 'compound',
-        regions: ['back', 'hip', 'knee', 'ankle', 'wrist'], mode: 'perHand', unilateral: true,
+        regions: ['back', 'hip', 'knee', 'ankle'], mode: 'perHand', unilateral: true,
       },
       {
         id: 'barbell-romanian-deadlift',
@@ -219,7 +219,7 @@ export const catalog: ExerciseCatalog = {
         instructions: { zh: '站在双侧滑轮中间，呈弓箭步站稳，肘微屈保持固定弧度，将把手向前合拢至胸前。', en: 'Stand centered between cable pulleys in a staggered stance. Keep a slight bend in your elbows as you bring the handles together in front of your chest.' },
         cautions: { zh: '不要过度向后拉伸肩关节前侧，保持肘角稳定。', en: 'Avoid over-stretching the front shoulder at the start and keep elbow bend constant.' },
         primary: ['chest'], secondary: ['shoulders'], equipment: ['cable'], difficulty: 1, kind: 'isolation',
-        regions: ['shoulder', 'elbow', 'wrist'], mode: 'stack', unilateral: false,
+        regions: ['shoulder', 'elbow'], mode: 'stack', unilateral: false,
       },
     ]),
     ...movements('push', 'shoulders', [
@@ -389,7 +389,7 @@ export const catalog: ExerciseCatalog = {
         instructions: { zh: '坐稳在训练凳上，双手扶住放在大腿前段的哑铃，抬起脚跟后慢慢放下。', en: 'Sit securely on a bench. Hold dumbbells over the lower thighs, then raise and slowly lower your heels.' },
         cautions: { zh: '扶稳哑铃并避开膝盖骨直接受压，采用轻重量试做。', en: 'Secure the dumbbells by hand, avoid placing them directly on your kneecaps and start light.' },
         primary: ['calves'], secondary: [], equipment: ['dumbbell', 'bench'], difficulty: 1, kind: 'isolation',
-        regions: ['ankle', 'knee', 'wrist'], mode: 'perHand', unilateral: false,
+        regions: ['ankle', 'knee'], mode: 'perHand', unilateral: false,
       },
     ]),
     ...movements('arms', 'biceps', [
@@ -475,7 +475,7 @@ export const catalog: ExerciseCatalog = {
         instructions: { zh: '俯身送髋保持背部平直，双手持轻哑铃向下垂，微屈肘向两侧展开至肩平再控制回落。', en: 'Hinge forward with a flat back. With soft elbows, sweep light dumbbells out to shoulder height and lower slowly.' },
         cautions: { zh: '选择较轻重量，重点感受肩后侧发力而非用力甩起斜方肌。', en: 'Use light weights and avoid shrugging through your upper traps.' },
         primary: ['shoulders'], secondary: ['back'], equipment: ['dumbbell'], difficulty: 1, kind: 'isolation',
-        regions: ['shoulder', 'back', 'elbow', 'wrist'], mode: 'perHand', unilateral: false,
+        regions: ['shoulder', 'back', 'elbow'], mode: 'perHand', unilateral: false,
       },
       {
         id: 'cable-face-pull',
@@ -483,7 +483,7 @@ export const catalog: ExerciseCatalog = {
         instructions: { zh: '将绳索滑轮调至额头高度，双手拉绳向眉心方向拉近，同时做肩外旋呈“展示二头肌”姿势。', en: 'Set the cable at face height with a rope attachment. Pull toward your forehead while rotating forearms back.' },
         cautions: { zh: '保持动作轻柔控制，对改善圆肩与肩袖稳定非常有益。', en: 'Use controlled tempo and light-to-moderate load for shoulder health.' },
         primary: ['shoulders'], secondary: ['back'], equipment: ['cable'], difficulty: 1, kind: 'isolation',
-        regions: ['shoulder', 'elbow', 'wrist'], mode: 'stack', unilateral: false,
+        regions: ['shoulder', 'elbow'], mode: 'stack', unilateral: false,
       },
       {
         id: 'cable-lateral-raise',
@@ -496,22 +496,3 @@ export const catalog: ExerciseCatalog = {
     ]),
   ],
 };
-
-type ProtectionDay = {
-  exercises: readonly { exerciseId: string; substitutes: readonly { exerciseId: string }[] }[];
-};
-
-export function planHasProtectionConflict(plan: {
-  profile: { excludedRegions: readonly RegionId[] };
-  days: readonly ProtectionDay[];
-  cycle?: readonly ProtectionDay[];
-}): boolean {
-  const excluded = new Set(plan.profile.excludedRegions);
-  if (excluded.size === 0) return false;
-  const blocked = new Set(catalog.exercises
-    .filter(exercise => exercise.regions.some(region => excluded.has(region)))
-    .map(exercise => exercise.id));
-  return (plan.cycle ?? plan.days).some(day => day.exercises.some(exercise =>
-    blocked.has(exercise.exerciseId) || exercise.substitutes.some(substitute => blocked.has(substitute.exerciseId)),
-  ));
-}

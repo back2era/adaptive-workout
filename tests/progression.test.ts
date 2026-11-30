@@ -33,46 +33,6 @@ const baseProfile: TrainingProfile = {
 };
 
 describe('split cycle and progression engine', () => {
-  test('explains why the gym three-split is blocked with knee and wrist protection', () => {
-    const profile: TrainingProfile = {
-      ...baseProfile,
-      goal: 'strength',
-      experience: 'advanced',
-      splitPreference: 'threeSplit',
-      minutes: 75,
-      equipment: gymEquipment.filter(item => item !== 'safeties'),
-      excludedRegions: ['knee', 'wrist'],
-      priorityMuscles: ['back'],
-    };
-    const result = generatePlan({ profile, asOfDate: '2026-11-30' }, catalog);
-    expect(result).toMatchObject({
-      status: 'blocked',
-      reasons: expect.arrayContaining([
-        { code: 'cycleDayUnavailable', params: { kind: 'legsShoulders', cause: 'protection', regions: 'knee,wrist' } },
-        { code: 'coverageGap', params: { pattern: 'pull' } },
-      ]),
-    });
-    expect(generatePlan({ profile, asOfDate: '2026-11-30', painPaused: true }, catalog))
-      .toEqual({ status: 'blocked', reasons: [{ code: 'painPaused' }] });
-  });
-
-  test('returns a reduced gym cycle when only the upper day fits knee protection', () => {
-    const profile: TrainingProfile = { ...baseProfile, splitPreference: 'twoSplit', excludedRegions: ['knee'] };
-    const result = generatePlan({ profile, asOfDate: '2026-11-30' }, catalog);
-    expect(result.status).toBe('limited');
-    if (result.status !== 'limited') return;
-    expect(result.plan.cycle?.map(({ dayNumber, kind }) => [dayNumber, kind])).toEqual([[1, 'upper']]);
-    expect(result.plan.reasons).toContainEqual({ code: 'cycleReduced', params: { requested: 2, actual: 1 } });
-    expect(result.plan.reasons).toContainEqual({
-      code: 'cycleDayUnavailable', params: { kind: 'lower', cause: 'protection', regions: 'knee' },
-    });
-    for (const day of result.plan.cycle ?? []) {
-      expect(day.estimatedSeconds).toBeLessThanOrEqual(profile.minutes * 60);
-      const ids = day.exercises.flatMap(exercise => [exercise.exerciseId, ...exercise.substitutes.map(option => option.exerciseId)]);
-      for (const id of ids) expect(catalog.exercises.find(exercise => exercise.id === id)?.regions).not.toContain('knee');
-    }
-  });
-
   test('auto-recommends 3-split (chest/back/legs) for intermediate lifters without forcing core work', () => {
     const result = generatePlan({ profile: baseProfile, asOfDate: '2026-11-30' }, catalog);
     expect(result.status).toBe('ready');
