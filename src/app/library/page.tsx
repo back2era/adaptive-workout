@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown, Dumbbell, Search } from 'lucide-react';
 import { useState } from 'react';
 import { useApp } from '@/components/app-provider';
 import { catalog } from '@/data/catalog';
@@ -9,6 +10,11 @@ import type { EquipmentId, Exercise, MuscleId } from '@/domain/types';
 const equipment = Object.keys(equipmentLabels) as EquipmentId[];
 const muscles = Object.keys(muscleLabels) as MuscleId[];
 const byId = new Map(catalog.exercises.map((exercise) => [exercise.id, exercise]));
+const badgeTones = [
+  { bg: 'rgba(250, 17, 79, 0.14)', color: 'var(--ring-move)' },
+  { bg: 'var(--tint)', color: 'var(--accent)' },
+  { bg: 'rgba(0, 163, 255, 0.14)', color: 'var(--ring-stand)' },
+];
 
 function searchText(exercise: Exercise) {
   const labels = [
@@ -62,14 +68,42 @@ export default function ExerciseLibraryPage() {
       <div className="panel stack">
         <label className="field">
           <span>{t('搜索动作', 'Search exercises')}</span>
-          <input
-            type="search"
-            data-testid="exercise-search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t('搜索中英文动作名或肌群', 'Search an English or Chinese name or a muscle')}
-          />
+          <div className="relative">
+            <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" aria-hidden="true" />
+            <input
+              type="search"
+              data-testid="exercise-search"
+              className="!pl-10"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t('搜索中英文动作名或肌群', 'Search an English or Chinese name or a muscle')}
+            />
+          </div>
         </label>
+
+        {/* Quick Muscle Filter Chips */}
+        <div className="flex flex-wrap gap-1.5" aria-label={t('快速按肌群筛选', 'Quick muscle filter')}>
+          <button
+            type="button"
+            className="quick-pill !rounded-full"
+            aria-pressed={muscle === ''}
+            onClick={() => setMuscle('')}
+          >
+            {t('全部', 'All')}
+          </button>
+          {muscles.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className="quick-pill !rounded-full"
+              aria-pressed={muscle === id}
+              onClick={() => setMuscle(muscle === id ? '' : id)}
+            >
+              {muscleLabels[id][locale]}
+            </button>
+          ))}
+        </div>
+
         <div className="cols">
           <label className="field">
             <span>{t('肌群', 'Muscle')}</span>
@@ -91,50 +125,68 @@ export default function ExerciseLibraryPage() {
       </div>
 
       <section className="stack" aria-label={t('搜索结果', 'Search results')}>
-        <p className="muted" role="status">{t(`${matches.length} 个动作`, `${matches.length} ${matches.length === 1 ? 'exercise' : 'exercises'}`)}</p>
+        <p className="muted text-sm font-medium" role="status">{t(`${matches.length} 个动作`, `${matches.length} ${matches.length === 1 ? 'exercise' : 'exercises'}`)}</p>
         {matches.length === 0 && (
-          <div className="panel stack">
+          <div className="panel empty">
             <h2>{t('没有匹配的动作', 'No matching exercises')}</h2>
             <p className="muted">{t('试试其他关键词，或清除筛选条件。', 'Try another keyword or clear the filters.')}</p>
-            <div><button className="button" type="button" onClick={() => { setQuery(''); setMuscle(''); setGear(''); }}>{t('清除筛选', 'Clear filters')}</button></div>
+            <div>
+              <button className="button secondary" type="button" onClick={() => { setQuery(''); setMuscle(''); setGear(''); }}>
+                {t('清除筛选', 'Clear filters')}
+              </button>
+            </div>
           </div>
         )}
-        {matches.map((exercise) => (
-          <details className="panel group" key={exercise.id}>
-            <summary className="flex cursor-pointer list-none items-start justify-between gap-4 [&::-webkit-details-marker]:hidden">
-              <span>
-                <span className="block text-lg font-semibold">{exercise.name[locale]}</span>
-                <span className="muted block text-sm">{exercise.name[locale === 'zh' ? 'en' : 'zh']}</span>
-                <span className="mt-3 flex flex-wrap gap-2">
-                  <span className="pill">{patternLabels[exercise.pattern][locale]}</span>
-                  <span className="pill">{listMuscles(exercise.primary)}</span>
-                </span>
-              </span>
-              <span aria-hidden="true" className="muted text-xl group-open:rotate-180">⌄</span>
-            </summary>
-            <div className="stack mt-5">
-              <dl className="cols text-sm">
-                <div><dt className="muted">{t('所需器械', 'Equipment required')}</dt><dd>{listEquipment(exercise.equipment)}</dd></div>
-                <div><dt className="muted">{t('类型与难度', 'Type and difficulty')}</dt><dd>{exercise.kind === 'compound' ? t('复合', 'Compound') : t('孤立', 'Isolation')} · {exercise.difficulty === 1 ? t('入门', 'Introductory') : exercise.difficulty === 2 ? t('进阶', 'Intermediate') : t('熟练', 'Advanced')}</dd></div>
-                {!!exercise.secondary.length && <div><dt className="muted">{t('次要参与', 'Secondary muscles')}</dt><dd>{listMuscles(exercise.secondary)}</dd></div>}
-                {exercise.unilateral && <div><dt className="muted">{t('计次', 'Rep counting')}</dt><dd>{t('左右两侧分别完成', 'Perform on both sides')}</dd></div>}
-              </dl>
-              <div><h3 className="font-semibold">{t('怎么做', 'How to do it')}</h3><p className="muted">{exercise.instructions[locale]}</p></div>
-              <div><h3 className="font-semibold">{t('注意事项', 'Setup and precautions')}</h3><p className="muted">{exercise.cautions[locale]}</p></div>
-              {exercise.substitutes.length > 0 && (
-                <div>
-                  <h3 className="font-semibold">{t('同类替代动作', 'Related substitutions')}</h3>
-                  <ul className="mt-2 space-y-1">
-                    {exercise.substitutes.map((substitute) => {
-                      const alternative = byId.get(substitute);
-                      return alternative && <li key={alternative.id}>{alternative.name[locale]} <span className="muted text-sm">· {listEquipment(alternative.equipment)}</span></li>;
-                    })}
-                  </ul>
+        <div className="grid gap-3 md:grid-cols-2">
+          {matches.map((exercise, index) => {
+            const tone = badgeTones[index % badgeTones.length];
+            return (
+              <details className="panel group self-start" key={exercise.id}>
+                <summary className="flex cursor-pointer list-none items-start justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                  <span className="flex items-start gap-3 min-w-0">
+                    <span
+                      className="grid h-10 w-10 shrink-0 place-items-center rounded-full"
+                      style={{ background: tone.bg, color: tone.color }}
+                      aria-hidden="true"
+                    >
+                      <Dumbbell size={18} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-base font-bold leading-snug">{exercise.name[locale]}</span>
+                      <span className="muted block text-xs mt-0.5">{exercise.name[locale === 'zh' ? 'en' : 'zh']}</span>
+                      <span className="mt-2.5 flex flex-wrap gap-1.5">
+                        <span className="pill">{patternLabels[exercise.pattern][locale]}</span>
+                        <span className="pill-muted">{listMuscles(exercise.primary)}</span>
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronDown size={18} aria-hidden="true" className="muted shrink-0 mt-1 transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="stack mt-4 border-t border-[var(--line)] pt-4">
+                  <dl className="cols text-sm">
+                    <div><dt className="muted text-xs">{t('所需器械', 'Equipment required')}</dt><dd className="font-medium mt-0.5">{listEquipment(exercise.equipment)}</dd></div>
+                    <div><dt className="muted text-xs">{t('类型与难度', 'Type and difficulty')}</dt><dd className="font-medium mt-0.5">{exercise.kind === 'compound' ? t('复合', 'Compound') : t('孤立', 'Isolation')} · {exercise.difficulty === 1 ? t('入门', 'Introductory') : exercise.difficulty === 2 ? t('进阶', 'Intermediate') : t('熟练', 'Advanced')}</dd></div>
+                    {!!exercise.secondary.length && <div><dt className="muted text-xs">{t('次要参与', 'Secondary muscles')}</dt><dd className="font-medium mt-0.5">{listMuscles(exercise.secondary)}</dd></div>}
+                    {exercise.unilateral && <div><dt className="muted text-xs">{t('计次', 'Rep counting')}</dt><dd className="font-medium mt-0.5">{t('左右两侧分别完成', 'Perform on both sides')}</dd></div>}
+                  </dl>
+                  <div><h3 className="font-semibold text-sm">{t('怎么做', 'How to do it')}</h3><p className="muted text-sm mt-1">{exercise.instructions[locale]}</p></div>
+                  <div><h3 className="font-semibold text-sm">{t('注意事项', 'Setup and precautions')}</h3><p className="muted text-sm mt-1">{exercise.cautions[locale]}</p></div>
+                  {exercise.substitutes.length > 0 && (
+                    <div>
+                      <h3 className="font-semibold text-sm">{t('同类替代动作', 'Related substitutions')}</h3>
+                      <ul className="mt-1.5 space-y-1 text-sm">
+                        {exercise.substitutes.map((substitute) => {
+                          const alternative = byId.get(substitute);
+                          return alternative && <li key={alternative.id}>{alternative.name[locale]} <span className="muted text-xs">· {listEquipment(alternative.equipment)}</span></li>;
+                        })}
+                      </ul>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          </details>
-        ))}
+              </details>
+            );
+          })}
+        </div>
       </section>
     </section>
   );

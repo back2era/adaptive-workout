@@ -90,8 +90,10 @@ export function AnalyticsScreen() {
       )}
 
       {ready && history.length === 0 && (
-        <section className="panel grid max-w-2xl gap-4 p-5 sm:p-7" data-testid="no-workout-history">
-          <CalendarDays size={26} aria-hidden="true" className="text-[var(--accent)]" />
+        <section className="panel empty max-w-2xl" data-testid="no-workout-history">
+          <span className="empty-icon">
+            <CalendarDays size={24} aria-hidden="true" />
+          </span>
           <h2 className="text-xl font-semibold">{t('还没有训练历史', 'No workout history yet')}</h2>
           <p className="muted">{t('保存一次训练后，即可在这里查看完成的组和每周训练次数。', 'Save a workout to see your sets and weekly activity here.')}</p>
           <div>
@@ -105,17 +107,19 @@ export function AnalyticsScreen() {
       {ready && history.length > 0 && (
         <div className="grid gap-4 sm:gap-5">
           <div className="grid grid-cols-2 gap-3">
-            <section className="panel grid gap-2 p-4 sm:p-5" aria-label={t('已完成的训练', 'Completed workouts')}>
-              <div className="muted flex items-center gap-2 text-sm">
-                <Activity size={17} aria-hidden="true" /> {t('已完成训练', 'Completed workouts')}
-              </div>
-              <strong className="text-3xl font-semibold tabular-nums" data-testid="completed-workout-count">{completedWorkouts.length}</strong>
+            <section className="bento-kpi" aria-label={t('已完成的训练', 'Completed workouts')}>
+              <span className="bento-kpi-label">
+                <Activity size={16} className="text-[var(--ring-move)]" aria-hidden="true" />
+                {t('已完成训练', 'Completed workouts')}
+              </span>
+              <strong className="bento-kpi-value" data-testid="completed-workout-count">{completedWorkouts.length}</strong>
             </section>
-            <section className="panel grid gap-2 p-4 sm:p-5" aria-label={t('已完成的组', 'Completed sets')}>
-              <div className="muted flex items-center gap-2 text-sm">
-                <ListChecks size={17} aria-hidden="true" /> {t('已完成组数', 'Completed sets')}
-              </div>
-              <strong className="text-3xl font-semibold tabular-nums">{completedSets}</strong>
+            <section className="bento-kpi" aria-label={t('已完成的组', 'Completed sets')}>
+              <span className="bento-kpi-label">
+                <ListChecks size={16} className="text-[var(--ring-stand)]" aria-hidden="true" />
+                {t('已完成组数', 'Completed sets')}
+              </span>
+              <strong className="bento-kpi-value">{completedSets}</strong>
             </section>
           </div>
 
@@ -129,43 +133,56 @@ export function AnalyticsScreen() {
           )}
 
           <section className="panel min-w-0 p-5 sm:p-6" aria-labelledby="history-heading">
-            <h2 id="history-heading" className="text-lg font-semibold">{t('训练历史', 'Workout history')}</h2>
-            <div className="mt-3 divide-y divide-[var(--line)]">
+            <h2 id="history-heading" className="text-lg font-bold">{t('训练历史', 'Workout history')}</h2>
+            <div className="mt-3 grid gap-2.5">
               {history.map((workout) => {
                 const date = new Date(workout.startedAt);
                 const finishedSets = workout.sets.filter((set) => set.status === 'completed').length;
                 const stopped = workout.status === 'stopped';
                 const elapsedMinutes = Math.max(0, Math.round((new Date(workout.endedAt ?? workout.startedAt).getTime() - date.getTime()) / 60_000));
                 return (
-                  <details key={workout.id} data-testid="history-item" className="py-2.5">
-                    <summary className="flex cursor-pointer list-none items-center gap-3 py-1.5">
-                      <span className="grid min-w-12 place-items-center rounded-lg bg-[var(--tint)] px-2 py-1" aria-hidden="true">
-                        <strong className="text-base font-semibold tabular-nums">{date.getDate()}</strong>
-                        <span className="muted text-xs">{monthFormat.format(date)}</span>
+                  <details
+                    key={workout.id}
+                    data-testid="history-item"
+                    className="rounded-2xl border border-[var(--line)] bg-[var(--surface-subtle)] px-4 py-3"
+                  >
+                    <summary className="flex cursor-pointer list-none items-center gap-3.5 py-0.5 [&::-webkit-details-marker]:hidden">
+                      <span
+                        className="grid min-w-12 place-items-center rounded-xl px-2 py-1.5"
+                        style={{
+                          background: stopped ? 'var(--danger-bg)' : 'var(--tint)',
+                          color: stopped ? 'var(--danger)' : 'var(--accent)',
+                        }}
+                        aria-hidden="true"
+                      >
+                        <strong className="text-base font-bold tabular-nums">{date.getDate()}</strong>
+                        <span className="text-[11px] font-semibold opacity-80">{monthFormat.format(date)}</span>
                       </span>
-                      <span className="grid min-w-0 grow gap-1">
-                        <strong className="font-semibold">{calendarFormat.format(date)}</strong>
-                        <span className="muted flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                      <span className="grid min-w-0 grow gap-0.5">
+                        <strong className="font-bold">{calendarFormat.format(date)}</strong>
+                        <span className="muted flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium">
                           <span>{finishedSets} {t('组已完成', 'sets completed')}</span>
                           {elapsedMinutes > 0 && (
                             <span className="inline-flex items-center gap-1"><Clock3 size={13} aria-hidden="true" /> {elapsedMinutes} {t('分钟', 'min')}</span>
                           )}
                           {stopped && (
-                            <span className="inline-flex items-center gap-1"><CircleStop size={13} aria-hidden="true" /> {workout.pain ? t('因疼痛停止', 'Stopped due to pain') : t('提前结束', 'Ended early')}</span>
+                            <span className="inline-flex items-center gap-1 text-[var(--danger)]">
+                              <CircleStop size={13} aria-hidden="true" /> {workout.pain ? t('因疼痛停止', 'Stopped due to pain') : t('提前结束', 'Ended early')}
+                            </span>
                           )}
                         </span>
                       </span>
-                      <ChevronDown size={18} aria-hidden="true" className="shrink-0" />
+                      <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-[var(--muted)]" />
                     </summary>
-                    <div className="mt-3 grid gap-3 pb-2" data-testid="history-item-details">
+                    <div className="mt-3 grid gap-2.5 border-t border-[var(--line)] pt-3" data-testid="history-item-details">
                       <p className="muted text-xs">{t('计划版本', 'Plan revision')} {workout.planRevision}</p>
                       {workout.exercises.map((exercise) => {
                         const recorded = workout.sets.filter((set) => set.exerciseId === exercise.exerciseId);
                         if (recorded.length === 0) return null;
                         return (
-                          <div className="rounded-lg border border-[var(--line)] px-3 py-2.5" key={exercise.planExerciseId}>
-                            <h3 className="font-semibold">{exercise.name[state.locale]}</h3>
-                            <ul className="mt-1 grid gap-2.5">
+                          <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5" key={exercise.planExerciseId}>
+                            <h3 className="font-semibold text-sm">{exercise.name[state.locale]}</h3>
+                            <ul className="mt-1.5 grid gap-1.5">
                               {recorded.map((set) => {
                                 const pieces = [
                                   describeLoad(set.load, t),
@@ -174,7 +191,7 @@ export function AnalyticsScreen() {
                                   set.fatigue === null ? null : t('疲劳', 'Fatigue') + ' ' + set.fatigue + '/5',
                                 ].filter((piece) => piece !== null);
                                 return (
-                                  <li key={set.setIndex} className="muted min-w-0 text-sm">
+                                  <li key={set.setIndex} className="muted min-w-0 text-xs sm:text-sm tabular-nums">
                                     <span>{t('第', 'Set')} {set.setIndex}{t(' 组', '')} · {setStatus(set, t)}{pieces.length > 0 && ' · ' + pieces.join(' · ')}</span>
                                     {set.notes && <p className="mt-0.5 break-words whitespace-pre-wrap">{set.notes}</p>}
                                   </li>

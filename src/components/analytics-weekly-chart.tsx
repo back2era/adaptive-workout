@@ -17,22 +17,27 @@ export function AnalyticsWeeklyChart({ weeks, t }: WeeklyChartProps) {
       data-testid="weekly-workout-chart"
     >
       <figcaption className="grid gap-1">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="text-lg font-bold">{title}</h2>
         <p className="muted text-sm">{t('最近八周，按训练开始时的本地日期统计。', 'Last eight weeks, grouped by local workout start date.')}</p>
       </figcaption>
-      <div className="h-55 min-w-0" aria-hidden="true">
+      <div className="h-56 min-w-0" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-          <BarChart data={weeks} margin={{ top: 10, right: 3, bottom: 5, left: -20 }}>
-            <CartesianGrid vertical={false} stroke="var(--line)" />
+          <BarChart data={weeks} margin={{ top: 10, right: 6, bottom: 5, left: -20 }}>
+            <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="3 3" />
             <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={11} tick={{ fill: 'var(--muted)' }} tickMargin={10} minTickGap={12} />
             <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} tick={{ fill: 'var(--muted)' }} />
             <Tooltip
-              contentStyle={{ background: 'var(--surface)', borderColor: 'var(--line)', borderRadius: 10 }}
-              labelStyle={{ color: 'var(--ink)' }}
-              itemStyle={{ color: 'var(--ink)' }}
-              cursor={{ fill: 'var(--tint)', opacity: 0.6 }}
+              contentStyle={{
+                background: 'var(--surface)',
+                borderColor: 'var(--line)',
+                borderRadius: 14,
+                boxShadow: 'var(--shadow-card)',
+              }}
+              labelStyle={{ color: 'var(--ink)', fontWeight: 700 }}
+              itemStyle={{ color: 'var(--accent)' }}
+              cursor={{ fill: 'var(--tint)', opacity: 0.7 }}
             />
-            <Bar dataKey="count" name={workouts} fill="var(--accent)" radius={[4, 4, 0, 0]} maxBarSize={42} isAnimationActive={false} />
+            <Bar dataKey="count" name={workouts} fill="var(--ring-exercise)" radius={[8, 8, 2, 2]} maxBarSize={38} isAnimationActive={false} />
           </BarChart>
         </ResponsiveContainer>
       </div>

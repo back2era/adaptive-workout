@@ -1,6 +1,6 @@
 'use client';
 
-import { Activity, AlertTriangle, ArrowRight, Check, ChevronDown, Clock3, Dumbbell, Repeat2 } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, Check, ChevronDown, Clock3, Dumbbell, Repeat2, Timer } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { catalog } from '../data/catalog';
@@ -10,6 +10,7 @@ import type {
   WorkoutSession,
 } from '../domain/types';
 import { useApp } from './app-provider';
+import { ActivityRings } from './fitness-rings';
 import { emptySetFields, type SetDraftFields, WorkoutSetForm } from './workout-set-form';
 
 const exercisesById = new Map(catalog.exercises.map((exercise) => [exercise.id, exercise]));
@@ -41,6 +42,12 @@ function optionalNumber(value: string, min: number, max: number): number | null 
   return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : null;
 }
 
+function formatRest(seconds: number) {
+  const m = Math.floor(seconds / 60);
+  const s = String(seconds % 60).padStart(2, '0');
+  return `${String(m).padStart(2, '0')}:${s}`;
+}
+
 export function WorkoutScreen() {
   const { state, ready, error, pending, pendingSafetyId, readSafetyHold, holdSafety, clearSafetyHold, mutate, refresh, t } = useApp();
   const [requestedDay, setRequestedDay] = useState<number | null>(null);
@@ -50,6 +57,7 @@ export function WorkoutScreen() {
   const [completedId, setCompletedId] = useState<string | null>(null);
   const [painConfirm, setPainConfirm] = useState(false);
   const [painReport, setPainReport] = useState<PainReport | null>(null);
+  const [restTimer, setRestTimer] = useState<{ remaining: number; total: number } | null>(null);
   const paused = state.painPaused || pendingSafetyId !== null;
 
   useEffect(() => {
@@ -57,6 +65,17 @@ export function WorkoutScreen() {
     if (day >= 1 && day <= 7 && Number.isInteger(day)) setRequestedDay(day);
     setLocalDay(new Date().getDay() || 7);
   }, []);
+
+  useEffect(() => {
+    if (!restTimer || restTimer.remaining <= 0) return;
+    const timer = window.setInterval(() => {
+      setRestTimer((current) => {
+        if (!current || current.remaining <= 1) return null;
+        return { ...current, remaining: current.remaining - 1 };
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [restTimer !== null]);
 
   const plan = state.plans.find((item) => item.id === state.activePlanId);
   const availableDays = (plan?.days ?? []).filter((day) =>
@@ -128,6 +147,7 @@ export function WorkoutScreen() {
       notes: fields.notes.trim(),
       status,
     };
+    const restDuration = activeExercise.restSeconds;
     const saved = await mutate((current) => current.painPaused || readSafetyHold() ? current : ({
       ...current,
       sessions: current.sessions.map((item) =>
@@ -137,7 +157,14 @@ export function WorkoutScreen() {
           : item,
       ),
     }));
-    if (saved) setValidationError(false);
+    if (saved) {
+      setValidationError(false);
+      if (status === 'completed' && restDuration > 0) {
+        setRestTimer({ remaining: restDuration, total: restDuration });
+      } else {
+        setRestTimer(null);
+      }
+    }
   }
 
   async function selectSubstitute(exerciseId: string) {
@@ -210,6 +237,7 @@ export function WorkoutScreen() {
       }),
     }));
     if (saved) {
+      setRestTimer(null);
       if (report) clearSafetyHold(report.safetyEventId);
       setPainConfirm(false);
       setPainReport(null);
@@ -251,11 +279,13 @@ export function WorkoutScreen() {
       )}
 
       {ready && paused && !painReport && (
-        <section className="panel grid max-w-2xl gap-4 p-5 sm:p-7" data-testid="workout-pain-paused">
-          <AlertTriangle size={25} aria-hidden="true" />
+        <section className="panel empty max-w-2xl" data-testid="workout-pain-paused">
+          <span className="empty-icon !bg-[var(--danger-bg)] !text-[var(--danger)]">
+            <AlertTriangle size={22} aria-hidden="true" />
+          </span>
           <h2 className="text-xl font-semibold">{t('训练已暂停', 'Training paused')}</h2>
           <p className="muted">{t('已记录的组保留在训练历史中。先停止引发疼痛的训练，并在准备好后重新完成筛查。', 'Saved sets remain in your history. Stop training that causes pain and repeat the screening when you are ready.')}</p>
-          <div className="flex flex-wrap gap-3">
+          <div className="button-row">
             <Link className="button primary" href="/onboarding/">{t('重新筛查', 'Repeat screening')}</Link>
             <Link className="button secondary" href="/analytics/">{t('查看训练历史', 'Review history')}</Link>
           </div>
@@ -275,13 +305,15 @@ export function WorkoutScreen() {
       )}
 
       {ready && !paused && !painReport && completed && (
-        <section className="panel grid max-w-2xl gap-4 p-5 sm:p-7" data-testid="workout-completed">
-          <Check size={26} aria-hidden="true" className="text-[var(--accent)]" />
+        <section className="panel empty max-w-2xl" data-testid="workout-completed">
+          <span className="empty-icon">
+            <Check size={24} aria-hidden="true" />
+          </span>
           <h2 className="text-xl font-semibold">{t('训练已保存', 'Workout saved')}</h2>
           <p className="muted">
             {t('已完成组数', 'Sets completed')} · {completed.sets.filter((set) => set.status === 'completed').length}
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="button-row">
             <Link className="button primary" href="/analytics/">{t('查看训练历史', 'Review history')}</Link>
             <button className="button secondary" type="button" onClick={() => setCompletedId(null)}>
               {t('返回训练', 'Back to workouts')}
@@ -292,7 +324,9 @@ export function WorkoutScreen() {
 
       {ready && !paused && !painReport && !completed && !session && (
         <section className="panel grid max-w-2xl gap-4 p-5 sm:p-7">
-          <Dumbbell size={25} aria-hidden="true" className="text-[var(--accent)]" />
+          <span className="empty-icon">
+            <Dumbbell size={23} aria-hidden="true" />
+          </span>
           {selectedDay ? (
             <>
               <h2 className="text-xl font-semibold">{t('开始一次训练', 'Start a workout')}</h2>
@@ -326,14 +360,50 @@ export function WorkoutScreen() {
       )}
 
       {ready && (!paused || painReport) && !completed && session && (
-        <div className="grid min-w-0 gap-4 min-[820px]:grid-cols-[minmax(0,1fr)_minmax(245px,0.43fr)]">
-          <section className="grid gap-3 min-[820px]:col-span-2" aria-label={t('训练安全', 'Workout safety')}>
+        <div className="grid min-w-0 gap-4 min-[820px]:grid-cols-[minmax(0,1fr)_minmax(260px,0.44fr)]">
+          {/* Top HUD Progress Bar & Compact Safety Control */}
+          <section
+            className="panel flex flex-wrap items-center justify-between gap-3 py-3.5 px-4 min-[820px]:col-span-2"
+            aria-label={t('训练安全', 'Workout safety')}
+          >
+            <div className="flex flex-wrap items-center gap-3 grow min-w-[200px]">
+              <span className="pill">{names[session.weekday - 1]} · {t('训练进行中', 'In progress')}</span>
+              <span className="muted text-xs font-semibold tabular-nums" data-testid="workout-progress">
+                {t('已记录', 'Logged')} {session.sets.length}/{totalSets}
+              </span>
+              <div className="hidden sm:flex flex-1 max-w-xs gap-1.5" aria-hidden="true">
+                {session.exercises.map((ex) => {
+                  const count = savedSets(ex.exerciseId);
+                  const isDone = count >= ex.sets;
+                  const isCurr = activeExercise?.exerciseId === ex.exerciseId;
+                  return (
+                    <span
+                      key={ex.planExerciseId}
+                      className="h-2 flex-1 rounded-full"
+                      style={{
+                        background: isDone
+                          ? 'var(--accent)'
+                          : isCurr
+                            ? 'var(--ring-stand)'
+                            : 'var(--surface-alt)',
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
             {!painConfirm ? (
-              <button className="button quiet justify-self-start !text-[var(--danger)]" type="button" onClick={() => setPainConfirm(true)} data-testid="report-pain">
-                <AlertTriangle size={17} aria-hidden="true" /> {t('疼痛或不适', 'Pain or discomfort')}
+              <button
+                className="button danger compact"
+                type="button"
+                onClick={() => setPainConfirm(true)}
+                data-testid="report-pain"
+              >
+                <AlertTriangle size={15} aria-hidden="true" /> {t('疼痛或不适', 'Pain or discomfort')}
               </button>
             ) : (
-              <div className="alert danger pain-alert" role="alert">
+              <div className="alert danger pain-alert w-full mt-2" role="alert">
                 <h2>{t('出现新发或加重的疼痛？', 'New or worsening pain?')}</h2>
                 <p>{t('请停止训练。已经记录的组会保留，后续推荐将暂停。', 'Stop exercising. Logged sets will be kept and recommendations will pause.')}</p>
                 <div className="flex flex-wrap gap-2">
@@ -345,33 +415,97 @@ export function WorkoutScreen() {
               </div>
             )}
           </section>
-          <section className="panel min-w-0 p-5 sm:p-7" aria-label={t('当前训练组', 'Current workout set')}>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
-              <span className="pill">{names[session.weekday - 1]} · {t('训练进行中', 'In progress')}</span>
-              <span className="muted tabular-nums" data-testid="workout-progress">
-                {t('已记录', 'Logged')} {session.sets.length}/{totalSets}
-              </span>
-            </div>
 
+          <section className="panel min-w-0 p-5 sm:p-7" aria-label={t('当前训练组', 'Current workout set')}>
             {activeExercise ? (
               <>
-                <h2 className="text-2xl font-semibold" data-testid="active-exercise">{activeExercise.name[state.locale]}</h2>
-                <p className="muted mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                  <span>{t('第', 'Set')} {setIndex}/{activeExercise.sets} {t('组', '')}</span>
-                  <span>{activeExercise.reps.join('–')} {t('次', 'reps')}{activeExercise.unilateral && t('／每侧', ' / side')}</span>
-                  <span>RIR {activeExercise.rir.join('–')}</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Clock3 size={14} aria-hidden="true" /> {activeExercise.restSeconds} {t('秒休息', 'sec rest')}
-                  </span>
-                </p>
-                {hintGrams !== null && (
-                  <p className="muted mt-2 text-sm">
-                    {previousGrams === null ? t('起始建议', 'Suggested start') : t('上一组重量', 'Last set weight')} · {hintGrams / 1000} kg
-                  </p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="eyebrow mb-1">
+                      {t('第', 'Set')} {setIndex}/{activeExercise.sets} {t('组', '')}
+                    </div>
+                    <h2 className="text-2xl font-extrabold tracking-tight" data-testid="active-exercise">
+                      {activeExercise.name[state.locale]}
+                    </h2>
+                    <p className="muted mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm tabular-nums">
+                      <span>{activeExercise.reps.join('–')} {t('次', 'reps')}{activeExercise.unilateral && t('／每侧', ' / side')}</span>
+                      <span>·</span>
+                      <span>RIR {activeExercise.rir.join('–')}</span>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock3 size={14} aria-hidden="true" /> {activeExercise.restSeconds} {t('秒休息', 'sec rest')}
+                      </span>
+                    </p>
+                    {hintGrams !== null && (
+                      <p className="muted mt-1.5 text-sm tabular-nums">
+                        {previousGrams === null ? t('起始建议', 'Suggested start') : t('上一组重量', 'Last set weight')} · <strong className="text-[var(--ink)]">{hintGrams / 1000} kg</strong>
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Apple Watch style Rest Timer Ring */}
+                {restTimer ? (
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--accent)] bg-[var(--tint)] p-4">
+                    <div className="flex items-center gap-4">
+                      <ActivityRings
+                        size={68}
+                        strokeWidth={6}
+                        centerText={formatRest(restTimer.remaining)}
+                        rings={[{ progress: restTimer.remaining / restTimer.total, color: 'var(--accent)' }]}
+                      />
+                      <div className="grid gap-0.5">
+                        <span className="text-xs font-bold text-[var(--accent)]">{t('组间休息倒计时', 'Rest countdown')}</span>
+                        <span className="text-xs text-[var(--muted)]">{t('恢复呼吸，准备下一组', 'Catch your breath for the next set')}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        className="button secondary compact"
+                        onClick={() => setRestTimer((c) => c ? { remaining: c.remaining + 15, total: c.total + 15 } : null)}
+                      >
+                        +15s
+                      </button>
+                      <button
+                        type="button"
+                        className="button primary compact"
+                        onClick={() => setRestTimer(null)}
+                      >
+                        {t('跳过休息', 'Skip rest')}
+                      </button>
+                    </div>
+                  </div>
+                ) : activeExercise.restSeconds > 0 && (
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <div className="flex flex-1 gap-1.5" aria-hidden="true">
+                      {Array.from({ length: activeExercise.sets }, (_, i) => (
+                        <span
+                          key={i}
+                          className="h-1.5 flex-1 rounded-full"
+                          style={{
+                            background: i + 1 < setIndex
+                              ? 'var(--accent)'
+                              : i + 1 === setIndex
+                                ? 'var(--ring-stand)'
+                                : 'var(--surface-alt)',
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="button quiet compact"
+                      onClick={() => setRestTimer({ remaining: activeExercise.restSeconds, total: activeExercise.restSeconds })}
+                    >
+                      <Timer size={14} /> {t(`启动 ${activeExercise.restSeconds}s 计时`, `Start ${activeExercise.restSeconds}s timer`)}
+                    </button>
+                  </div>
                 )}
+
                 {activeDetails && (
-                  <details className="mt-4 rounded-xl border border-[var(--line)] p-3.5">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold">
+                  <details className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3.5">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold">
                       {t('动作说明与注意事项', 'Technique and cautions')} <ChevronDown size={17} aria-hidden="true" />
                     </summary>
                     <div className="muted mt-2 grid gap-2 text-sm">
@@ -380,16 +514,17 @@ export function WorkoutScreen() {
                     </div>
                   </details>
                 )}
+
                 {setIndex === 1 && substituteOptions.length > 0 && (
-                  <details data-testid="substitution-options" className="mt-3 rounded-xl border border-[var(--line)] p-3.5">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-semibold">
+                  <details data-testid="substitution-options" className="mt-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-subtle)] p-3.5">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold">
                       {t('选择替代动作', 'Choose an alternative')} <Repeat2 size={17} aria-hidden="true" />
                     </summary>
                     <div className="mt-3 flex flex-wrap gap-2">
                       {substituteOptions.map((item) => (
                         <button
                           key={item.exerciseId}
-                          className="button secondary"
+                          className="button secondary compact"
                           type="button"
                           disabled={pending || painConfirm}
                           data-testid="workout-substitute"
@@ -401,6 +536,7 @@ export function WorkoutScreen() {
                     </div>
                   </details>
                 )}
+
                 <WorkoutSetForm
                   key={entryKey}
                   t={t}
@@ -415,27 +551,53 @@ export function WorkoutScreen() {
                 {validationError && <p className="alert mt-3" role="alert">{t('请输入有效的重量和完成次数。', 'Enter a valid weight and rep count.')}</p>}
               </>
             ) : (
-              <>
+              <div className="grid gap-3 py-4">
+                <span className="empty-icon">
+                  <Check size={22} />
+                </span>
                 <h2 className="text-xl font-semibold">{t('所有计划组均已记录', 'All planned sets are logged')}</h2>
-                <p className="muted mt-2">{t('保存训练后，可在分析页查看本次明细。', 'Finish the workout to review its details in analytics.')}</p>
-              </>
+                <p className="muted">{t('保存训练后，可在分析页查看本次明细。', 'Finish the workout to review its details in analytics.')}</p>
+              </div>
             )}
           </section>
 
           <aside className="panel self-start p-5 sm:p-6" aria-label={t('本次训练安排', 'This workout')}>
-            <h2 className="flex items-center gap-2 text-lg font-semibold">
-              <Activity size={19} aria-hidden="true" className="text-[var(--accent)]" />
+            <h2 className="flex items-center gap-2 text-base font-bold">
+              <Activity size={18} aria-hidden="true" className="text-[var(--accent)]" />
               {t('本次安排', 'Session outline')}
             </h2>
-            <ol className="mt-3 divide-y divide-[var(--line)]">
-              {session.exercises.map((exercise) => (
-                <li key={exercise.planExerciseId} className="flex items-center justify-between gap-3 py-3 text-sm">
-                  <span>{exercise.name[state.locale]}</span>
-                  <span className="muted shrink-0 tabular-nums">{savedSets(exercise.exerciseId)}/{exercise.sets}</span>
-                </li>
-              ))}
+            <ol className="mt-3 grid gap-2">
+              {session.exercises.map((exercise, idx) => {
+                const count = savedSets(exercise.exerciseId);
+                const isDone = count >= exercise.sets;
+                const isCurr = activeExercise?.exerciseId === exercise.exerciseId;
+                return (
+                  <li
+                    key={exercise.planExerciseId}
+                    className="flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2.5 text-sm"
+                    style={{
+                      background: isCurr ? 'var(--tint)' : 'var(--surface-subtle)',
+                      borderColor: isCurr ? 'var(--accent)' : 'var(--line)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums"
+                        style={{
+                          background: isDone ? 'var(--accent)' : 'var(--surface-alt)',
+                          color: isDone ? 'var(--accent-ink)' : 'var(--muted)',
+                        }}
+                      >
+                        {isDone ? <Check size={13} strokeWidth={2.8} /> : idx + 1}
+                      </span>
+                      <span className="truncate font-medium">{exercise.name[state.locale]}</span>
+                    </div>
+                    <span className="muted shrink-0 text-xs font-semibold tabular-nums">{count}/{exercise.sets}</span>
+                  </li>
+                );
+              })}
             </ol>
-            <p className="muted my-3 text-sm" aria-live="polite">
+            <p className="muted my-3.5 text-xs font-medium" aria-live="polite">
               {confirmedCount} {t('组已完成', 'sets completed')}
             </p>
             <button
@@ -448,7 +610,6 @@ export function WorkoutScreen() {
               {session.sets.length === 0 ? t('结束本次训练', 'End this workout') : t('结束并保存训练', 'Finish and save workout')}
             </button>
           </aside>
-
         </div>
       )}
     </section>
