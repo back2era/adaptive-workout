@@ -53,8 +53,8 @@ export default function LandingPage() {
           <figure className="hero-photo">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/workout-hero.webp"
-              alt={t("一位正在器械训练间歇休息的运动者", "An athlete resting between sets with a dumbbell")}
+              src="/hero-cover.jpg"
+              alt={t("夏日霓虹落日风格的训练封面插画", "Summer sunset illustration cover")}
               fetchPriority="high"
             />
           </figure>

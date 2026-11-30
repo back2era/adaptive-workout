@@ -276,29 +276,40 @@ svg { flex-shrink: 0; }
 
 .hero-showcase {
   position: relative;
+  width: 100%;
+  max-width: 360px;
+  margin-inline: auto;
+  aspect-ratio: 9 / 13;
   border-radius: 28px;
   overflow: hidden;
-  background: #101216;
+  background: #181024;
   border: 1px solid var(--line);
   box-shadow: var(--shadow-elevated);
-  min-height: 360px;
   display: grid;
 }
-.hero-photo { margin: 0; position: relative; min-height: 360px; }
-.hero-photo img { height: 100%; width: 100%; object-fit: cover; object-position: center; opacity: 0.85; }
+.hero-photo { margin: 0; position: relative; height: 100%; min-height: 0; }
+.hero-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(16, 10, 24, 0.72) 0%, transparent 45%);
+}
+.hero-photo img { height: 100%; width: 100%; object-fit: cover; object-position: 50% 10%; opacity: 1; }
 .hero-photo-overlay {
   position: absolute;
-  inset: auto 16px 16px 16px;
+  inset: auto 12px 12px 12px;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 14px 16px;
+  gap: 12px;
+  padding: 12px 14px;
   border-radius: 18px;
-  background: rgba(18, 18, 22, 0.78);
+  background: rgba(18, 14, 28, 0.74);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: #f5f5f7;
 }
 .home-steps { padding: 32px 0 48px; border-top: 1px solid var(--line); scroll-margin: 72px; }
@@ -529,9 +540,9 @@ legend { margin-bottom: 8px; font-size: 0.91rem; font-weight: 700; }
   .panel { padding: 22px; }
 }
 @media (min-width: 820px) {
-  .home-hero { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr); align-items: stretch; gap: clamp(32px, 5vw, 72px); padding-block: 56px 46px; }
+  .home-hero { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); align-items: center; gap: clamp(28px, 4.5vw, 64px); padding-block: 48px 44px; }
   .hero-copy { gap: 20px; }
-  .hero-showcase { min-height: 460px; }
+  .hero-showcase { max-width: 400px; margin-inline: 0; justify-self: end; aspect-ratio: 9 / 14; }
   .workspace { grid-template: "head head" auto "nav main" 1fr / 224px minmax(0, 1fr); }
   .app-header .header-inner { width: calc(100% - 48px); max-width: none; }
   .app-navigation {
